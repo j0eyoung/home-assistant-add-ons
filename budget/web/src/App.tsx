@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import type { FormEvent } from 'react'
 import { api, dollars, money, monthLabel, thisMonth } from './api.ts'
 import type { BudgetRow, Status } from './api.ts'
 import { Backups } from './Backups.tsx'
@@ -262,6 +263,7 @@ function Sparkline({ values }: { values: number[] }) {
 function Budget({ month, onError }: PageProps & { month: string }) {
   const [rows, setRows] = useState<BudgetRow[]>([])
   const [message, setMessage] = useState('')
+  const [adding, setAdding] = useState(false)
   const load = useCallback(() => {
     api<BudgetRow[]>(`budget?month=${month}`).then(setRows).catch((e) => onError(e.message))
   }, [month, onError])
@@ -285,13 +287,6 @@ function Budget({ month, onError }: PageProps & { month: string }) {
     })
   }
 
-  const addCategory = async () => {
-    const name = window.prompt('New category name')
-    if (!name?.trim()) return
-    const kind = window.prompt('Kind: expense, income, savings or transfer', 'expense') || 'expense'
-    run(() => api('categories', 'POST', { name, kind }))
-  }
-
   const expenses = rows.filter((r) => r.kind === 'expense')
   return (
     <>
@@ -299,8 +294,9 @@ function Budget({ month, onError }: PageProps & { month: string }) {
       <div className="toolbar">
         <span className="muted grow">Monthly targets apply to every month. Leave blank for no target.</span>
         <button onClick={fill}>Fill empty targets from 3-month average</button>
-        <button onClick={addCategory}>Add category</button>
+        {!adding && <button onClick={() => { setAdding(true); setMessage('') }}>Add category</button>}
       </div>
+      {adding && <AddCategory onAdded={load} onDone={() => { setAdding(false); load() }} onError={onError} />}
       {message && <p className="muted">{message}</p>}
       <div className="table-wrap">
         <table className="budget-table">
@@ -343,6 +339,82 @@ function Budget({ month, onError }: PageProps & { month: string }) {
     </section>
     <Rules onError={onError} />
     </>
+  )
+}
+
+const CATEGORY_KINDS: [string, string][] = [
+  ['expense', 'Spending'],
+  ['income', 'Income'],
+  ['savings', 'Pre-tax savings (401k, HSA)'],
+  ['transfer', "Transfer (doesn't count)"],
+]
+
+// Add a category inline, then offer to have Claude move past charges into it.
+function AddCategory({ onAdded, onDone, onError }: PageProps & { onAdded: () => void; onDone: () => void }) {
+  const [name, setName] = useState('')
+  const [kind, setKind] = useState('expense')
+  const [added, setAdded] = useState<{ id: number; name: string } | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [result, setResult] = useState('')
+  const add = async (e: FormEvent) => {
+    e.preventDefault()
+    setBusy(true)
+    try {
+      setAdded(await api<{ id: number; name: string }>('categories', 'POST', { name, kind }))
+      onAdded()
+    } catch (err: any) {
+      onError(err.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+  const sort = async () => {
+    if (!added) return
+    setBusy(true)
+    try {
+      const r = await api<{ moved: number; stores: string[] }>(`categories/${added.id}/sort`, 'POST')
+      const names = r.stores.slice(0, 3).join(', ') + (r.stores.length > 3 ? ` and ${r.stores.length - 3} more` : '')
+      setResult(r.moved
+        ? `Moved ${r.moved} ${r.moved === 1 ? 'charge' : 'charges'} into ${added.name} (${names}). Recent ones are in To review to check.`
+        : `Claude didn't find past charges that belong in ${added.name}.`)
+    } catch (err: any) {
+      onError(err.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (added) {
+    return (
+      <div className="panel add-category">
+        <span>
+          {result || <>Added {added.name}. New charges can go there from now on.{' '}
+            <span className="muted">Claude can also look through past charges you haven't confirmed and move the ones that belong.</span></>}
+        </span>
+        <span className="panel-actions">
+          {!result && <button className="primary" onClick={sort} disabled={busy}>{busy ? 'Sorting…' : 'Sort past charges'}</button>}
+          <button onClick={onDone} disabled={busy}>{result ? 'Done' : 'Not now'}</button>
+        </span>
+      </div>
+    )
+  }
+  return (
+    <form className="panel add-category" onSubmit={add}>
+      <span className="toolbar tight">
+        <label className="small">Name
+          <input value={name} onChange={(e) => setName(e.target.value)} autoFocus required maxLength={40} />
+        </label>
+        <label className="small">Counts as
+          <select value={kind} onChange={(e) => setKind(e.target.value)}>
+            {CATEGORY_KINDS.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+          </select>
+        </label>
+      </span>
+      <span className="panel-actions">
+        <button className="primary" type="submit" disabled={busy || !name.trim()}>Add</button>
+        <button type="button" onClick={onDone}>Cancel</button>
+      </span>
+    </form>
   )
 }
 

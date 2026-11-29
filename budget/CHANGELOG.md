@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.8.1 - Pets, Nicotine and Easier New Categories
+
+### 🌟 Features
+* **Pets** category for pet food and supplies, the vet, pet insurance, grooming and boarding. Charges at places like Chewy, Petco, PetSmart, Trupanion, Healthy Paws and animal hospitals go there on their own, and Claude knows pet insurance belongs here rather than in Insurance.
+* **Nicotine** category for vapes, pouches, cigarettes and cigars, picked on its own for smoke and vape shops. Like groceries, it counts against the week's safe-to-spend rather than as a regular bill.
+* **Adding a category is a small form** in the Budget tab: a name and what it counts as (spending, income, pre-tax savings or a transfer), instead of two pop-ups where you typed the kind. After adding one, **Sort past charges** has Claude look through charges you haven't confirmed and move the stores that belong in it; the recent ones show up in To review so you can check them.
+
+### 🔧 Improvements
+* Earlier charges at those places move into Pets and Nicotine when you update, unless you picked or confirmed their category yourself. Nicotine bought at a gas station looks the same as fuel to the app, so move those by hand.
+* A new category can't have the same name as one you already have, in any mix of capitals.
+
 ## 0.8.0 - Payday Forecast, Due Dates, Paid Back and the Year
 
 ### 🌟 Features

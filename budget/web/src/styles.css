@@ -374,6 +374,9 @@ tr.day-row th span { float: right; color: var(--ink-3); font-weight: 600; }
 .panel { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding: 10px 0; }
 .panel > span:first-child { flex: 1 1 260px; }
 .panel-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.add-category { margin: 0 0 12px; padding: 12px 14px; border: 1px solid var(--rule-strong); border-radius: var(--radius-sm); background: var(--surface-2); }
+.add-category input:not([type]) { width: 14em; max-width: 100%; }
+.add-category label { flex-wrap: wrap; }
 .review-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-bottom: 14px; }
 .review-head p { margin: 0; flex: 1 1 320px; color: var(--ink-2); }
 .empty { margin: 8px 0; display: flex; align-items: center; gap: 8px; color: var(--good); font-weight: 600; }

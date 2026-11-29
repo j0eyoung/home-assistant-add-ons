@@ -1,4 +1,4 @@
-import { categoryIdByName, db } from './db.ts'
+import { categoryIdByName, db, newlySeeded } from './db.ts'
 
 // High-confidence keyword rules that don't need the AI. Each is checked
 // against the lowercased payee + description, optionally limited to an
@@ -7,6 +7,9 @@ type Rule = { match: RegExp; category: string; accountTypes?: string[]; directio
 const RULES: Rule[] = [
   { match: /interest charge|interest charged|purchase interest|interest on purchases|cash advance interest|finance charge/, category: 'Interest', accountTypes: ['credit', 'loan'], direction: 'out' },
   { match: /aj monitoring|idea forum|thorto|jeff ?co\b|jefferson county/, category: 'Legal', direction: 'out' },
+  // Before the Transfer rules, so "Trupanion autopay" is a pet bill, not a card payment.
+  { match: /chewy|petco|petsmart|pet supplies|pet food|trupanion|healthy paws|pets best|embrace pet|nationwide pet|lemonade pet|figo pet|banfield|vca animal|animal hospital|veterinar|\bvets?\b|barkbox|rover\.com/, category: 'Pets', direction: 'out' },
+  { match: /\bvape|vapor shop|smoke ?shop|tobacco|cigar|juul|njoy|\bzyn\b/, category: 'Nicotine', direction: 'out' },
   { match: /payroll|direct dep|salary/, category: 'Income', accountTypes: ['depository'], direction: 'in' },
   { match: /contribution|partic contr/, category: '401k Contribution', accountTypes: ['investment'], direction: 'in' },
   { match: /dividend|reinvestment|core account|cash reserves|money market|redemption from core|purchase into core/, category: 'Investment Activity', accountTypes: ['investment'] },
@@ -41,6 +44,34 @@ export function applyBuiltinRules(): number {
   for (const r of rows) {
     const name = builtinCategory(`${r.merchant ?? ''} ${r.name ?? ''}`, r.amount, r.account_type, r.account_name)
     const id = name ? categoryIdByName(name) : null
+    if (id) {
+      update.run(id, r.id)
+      n++
+    }
+  }
+  db.exec('COMMIT')
+  return n
+}
+
+// When the seed adds a category that has keyword rules (Pets and Nicotine in
+// 0.8.1, or any of them after restoring an older backup), charges filed before
+// it existed move to it. Only uncategorized charges and AI guesses nobody has
+// confirmed: never the user's own choices, merchant rules or splits.
+export function refileNewCategories(): number {
+  const names = new Set([...newlySeeded].filter((n) => RULES.some((r) => r.category === n)))
+  newlySeeded.clear()
+  if (!names.size) return 0
+  const rows = db.prepare(`
+    SELECT t.id, t.name, t.merchant, t.amount, a.type AS account_type, a.name AS account_name
+    FROM transactions t JOIN accounts a ON a.id = t.account_id
+    WHERE t.reviewed = 0 AND t.category_source IN ('none', 'ai')
+      AND NOT EXISTS (SELECT 1 FROM splits s WHERE s.transaction_id = t.id)`).all() as any[]
+  const update = db.prepare(`UPDATE transactions SET category_id = ?, category_source = 'rule' WHERE id = ?`)
+  let n = 0
+  db.exec('BEGIN')
+  for (const r of rows) {
+    const name = builtinCategory(`${r.merchant ?? ''} ${r.name ?? ''}`, r.amount, r.account_type, r.account_name)
+    const id = name && names.has(name) ? categoryIdByName(name) : null
     if (id) {
       update.run(id, r.id)
       n++

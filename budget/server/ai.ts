@@ -65,6 +65,8 @@ Rules:
 - Debit card purchases from an HSA are normal spending (usually "Health").
 - Court, probation, monitoring, county government and attorney payments are "Legal".
 - Interest and finance charges posted to a credit card or loan account are "Interest".
+- Pet food and supplies, vet bills, pet insurance (Trupanion, Healthy Paws and the like), grooming, boarding and pet sitting are "Pets", not Shopping, Health or Insurance.
+- Vapes, nicotine pouches (Zyn and the like), cigarettes, cigars and smoke or vape shops are "Nicotine".
 ${examples.length ? `How this user has categorized merchants before (follow these when a description is the same merchant):\n${examples.join('\n')}\n` : ''}Reply with only a JSON array of {"i": <index>, "category": "<one allowed category>"}, one entry per transaction, no other text.
 
 ${JSON.stringify(batch.map((t, idx) => ({ i: idx, description: t.merchant || t.name, raw: t.name, amount: t.amount, account: `${t.account} (${t.account_type})` })))}`
@@ -77,6 +79,46 @@ ${JSON.stringify(batch.map((t, idx) => ({ i: idx, description: t.merchant || t.n
     }
   }
   return done + builtin
+}
+
+// After the user adds a category, Claude picks the stores whose charges belong
+// in it and those charges move. Only charges nobody has confirmed (uncategorized
+// or unchecked AI guesses, not split), and store by store, so a long history
+// is one or two calls. Moved charges stay AI guesses, so recent ones show in To review.
+export async function sortIntoCategory(categoryId: number): Promise<{ moved: number; stores: string[] }> {
+  if (!(await available())) throw new Error("Claude isn't connected. Connect it in the Accounts tab first.")
+  const cat = db.prepare('SELECT id, name, kind FROM categories WHERE id = ?').get(categoryId) as { id: number; name: string; kind: string } | undefined
+  if (!cat || cat.kind === 'reimbursable') throw new Error('No such category.')
+  // Spending categories take money out, income categories money in.
+  const direction = cat.kind === 'expense' ? 'AND t.amount > 0' : cat.kind === 'income' ? 'AND t.amount < 0' : ''
+  const open = `t.reviewed = 0 AND t.category_source IN ('none', 'ai') AND t.category_id IS NOT ? ${direction}
+    AND NOT EXISTS (SELECT 1 FROM splits s WHERE s.transaction_id = t.id)`
+  const stores = db.prepare(`
+    SELECT lower(COALESCE(t.merchant, t.name)) AS store, MAX(COALESCE(t.merchant, t.name)) AS description,
+      MAX(c.name) AS category, COUNT(*) AS charges
+    FROM transactions t LEFT JOIN categories c ON c.id = t.category_id
+    WHERE ${open} GROUP BY store ORDER BY charges DESC`).all(cat.id) as { store: string; description: string; category: string | null; charges: number }[]
+  const kindLabel = { expense: 'spending', income: 'income', savings: 'savings', transfer: 'transfers between accounts' }[cat.kind] ?? cat.kind
+  const picked: typeof stores = []
+  for (let i = 0; i < stores.length; i += 300) {
+    const batch = stores.slice(i, i + 300)
+    const prompt = `A personal budget app has a new category, "${cat.name}" (${kindLabel}).
+Below are stores and descriptions from the user's bank transactions that were filed automatically, with the category each is in now.
+List the ones whose charges belong in "${cat.name}". Leave out places that mostly sell other things (a gas station, a supermarket, a big-box store) even if some purchases there might fit, and leave out anything you aren't sure of.
+Reply with only a JSON array of the index numbers, like [3, 17], or [] if none fit.
+
+${JSON.stringify(batch.map((s, idx) => ({ i: idx, description: s.description, now: s.category ?? 'none', charges: s.charges })))}`
+    const result = parseJson(await askClaude(prompt))
+    if (!Array.isArray(result)) continue
+    for (const idx of result) if (batch[Number(idx)]) picked.push(batch[Number(idx)])
+  }
+  const move = db.prepare(`UPDATE transactions SET category_id = ?, category_source = 'ai', reviewed = 0
+    WHERE id IN (SELECT t.id FROM transactions t WHERE lower(COALESCE(t.merchant, t.name)) = ? AND ${open})`)
+  let moved = 0
+  db.exec('BEGIN')
+  for (const s of picked) moved += Number(move.run(cat.id, s.store, cat.id).changes)
+  db.exec('COMMIT')
+  return { moved, stores: picked.map((s) => s.description) }
 }
 
 export async function ask(question: string): Promise<{ answer: string; sql: string; rows: unknown[] }> {

@@ -1,10 +1,11 @@
 import crypto from 'node:crypto'
 import path from 'node:path'
 import express from 'express'
-import { aiAvailable, ask, categorizeWithAi, generateInsights } from './ai.ts'
+import { aiAvailable, ask, categorizeWithAi, generateInsights, sortIntoCategory } from './ai.ts'
 import { safeToSpend, safeToSpendBrief } from './allowance.ts'
 import { briefingData, cachedBriefing, generateBriefing } from './briefing.ts'
 import { authStatus, loginState, logout, sendLoginCode, startLogin } from './claude.ts'
+import { refileNewCategories } from './classify.ts'
 import { config } from './config.ts'
 import { NEEDS_REVIEW, backupDb, categoryIdByName, db, listBackups, meta, restoreBackup, runReadOnly } from './db.ts'
 import { cardsDue, debtSummary } from './debts.ts'
@@ -280,9 +281,18 @@ app.get('/api/categories', (_req, res) => {
 })
 
 app.post('/api/categories', (req, res) => {
-  const kind = ['expense', 'income', 'savings', 'transfer'].includes(req.body.kind) ? req.body.kind : 'expense'
-  const info = db.prepare('INSERT INTO categories (name, kind) VALUES (?, ?)').run(String(req.body.name).trim(), kind)
-  res.json({ id: info.lastInsertRowid })
+  const name = String(req.body?.name ?? '').trim().replace(/\s+/g, ' ')
+  if (!name) throw new Error('Give the category a name.')
+  const same = db.prepare('SELECT name FROM categories WHERE lower(name) = lower(?)').get(name) as { name: string } | undefined
+  if (same) throw new Error(`There's already a category called ${same.name}.`)
+  const kind = ['expense', 'income', 'savings', 'transfer'].includes(req.body?.kind) ? req.body.kind : 'expense'
+  const info = db.prepare('INSERT INTO categories (name, kind) VALUES (?, ?)').run(name, kind)
+  res.json({ id: Number(info.lastInsertRowid), name, kind })
+})
+
+// After adding a category: Claude moves past charges that belong in it.
+app.post('/api/categories/:id/sort', async (req, res) => {
+  res.json(await sortIntoCategory(Number(req.params.id)))
 })
 
 app.patch('/api/categories/:id', (req, res) => {
@@ -523,6 +533,7 @@ app.post('/api/backups', (_req, res) => {
 
 app.post('/api/backups/restore', (req, res) => {
   restoreBackup(String(req.body?.name ?? ''))
+  refile()
   res.json({ ok: true })
 })
 
@@ -682,6 +693,12 @@ app.use((err: any, _req: express.Request, res: express.Response, _next: express.
   console.error(err)
   res.status(500).json({ error: err?.message || 'Server error' })
 })
+
+function refile() {
+  const n = refileNewCategories()
+  if (n) console.log(`Moved ${n} earlier charges into new categories`)
+}
+refile()
 
 const host = config.isAddon ? '0.0.0.0' : '127.0.0.1'
 app.listen(config.port, host, () => {

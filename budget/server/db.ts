@@ -221,6 +221,10 @@ const SEED_CATEGORIES: [string, string][] = [
   ['Home', 'expense'],
   ['Health', 'expense'],
   ['Personal Care', 'expense'],
+  // Food, supplies, vet, insurance, grooming and boarding for pets.
+  ['Pets', 'expense'],
+  // Vapes, pouches, cigarettes and cigars.
+  ['Nicotine', 'expense'],
   ['Entertainment', 'expense'],
   ['Subscriptions', 'expense'],
   ['Insurance', 'expense'],
@@ -238,9 +242,12 @@ const SEED_CATEGORIES: [string, string][] = [
   // savings or a debt payment. The AI never picks it.
   ['Reimbursable', 'reimbursable'],
 ]
+// Categories the seed has just added (a release with a new one, or a restore of
+// an older backup), so refileNewCategories() in classify.ts can move past charges.
+export const newlySeeded = new Set<string>()
 const seedCategories = () => {
   const seed = db.prepare('INSERT OR IGNORE INTO categories (name, kind) VALUES (?, ?)')
-  for (const [name, kind] of SEED_CATEGORIES) seed.run(name, kind)
+  for (const [name, kind] of SEED_CATEGORIES) if (seed.run(name, kind).changes) newlySeeded.add(name)
   // A Reimbursable category the user made themselves (as an expense) becomes the real one.
   if (!db.prepare(`SELECT 1 FROM categories WHERE kind = 'reimbursable'`).get()) {
     db.prepare(`UPDATE categories SET kind = 'reimbursable' WHERE name = 'Reimbursable'`).run()
