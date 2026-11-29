@@ -18,7 +18,7 @@ import { importPlan, planBrief, planDebtOrder, planReport, resetPlan, savePlan }
 import { addMonths, budgetRows, currentMonth, today } from './queries.ts'
 import { readReceipt } from './receipt.ts'
 import { CADENCES, clearRecurringOverride, detectRecurring, ignoredRecurring, setRecurringOverride } from './recurring.ts'
-import { claimSetupToken, disconnect, isConnected, syncSimpleFin } from './simplefin.ts'
+import { claimSetupToken, disconnect, fetchOlderHistory, historyState, isConnected, syncSimpleFin } from './simplefin.ts'
 
 const app = express()
 // Large enough for a CSV import of a few thousand rows or a receipt photo.
@@ -94,8 +94,16 @@ app.get('/api/status', async (_req, res) => {
     categorizeWithAi(2000).catch((err) => console.error('Categorizing waiting transactions failed:', err.message))
   }
   health.issues.push(...warnings)
-  res.json({ connected: isConnected(), lastSync: meta.get('last_sync'), aiConfigured: ai, health, waiting, toReview: toReview(), owedToYou: owedBrief() })
+  res.json({ connected: isConnected(), lastSync: meta.get('last_sync'), aiConfigured: ai, health, waiting, toReview: toReview(), owedToYou: owedBrief(), history: history() })
 })
+
+// How far back the bank-synced history goes and whether older history is still coming.
+function history() {
+  const oldest = (db.prepare(`SELECT MIN(t.date) AS d FROM transactions t JOIN accounts a ON a.id = t.account_id
+    WHERE a.source = 'simplefin' AND t.pending = 0`).get() as { d: string | null }).d
+  const state = historyState()
+  return { oldest, done: Boolean(state?.done), error: state?.error ?? null }
+}
 
 const toReview = () => (db.prepare(`SELECT COUNT(*) AS n FROM transactions t WHERE ${NEEDS_REVIEW}`).get() as { n: number }).n
 
@@ -119,6 +127,7 @@ app.post('/api/claude/logout', async (_req, res) => {
 app.post('/api/simplefin/connect', async (req, res) => {
   await claimSetupToken(String(req.body.setup_token ?? ''))
   res.json(await syncAndCategorize())
+  olderHistory()
 })
 
 app.post('/api/simplefin/disconnect', (_req, res) => {
@@ -141,7 +150,8 @@ app.post('/api/categorize', async (req, res) => {
 // replaced_by: the account this one seems to have been reconnected as (see replacements()).
 app.get('/api/accounts', (_req, res) => {
   const replaced = replacements()
-  const rows = db.prepare(`SELECT a.*, (SELECT COUNT(*) FROM transactions t WHERE t.account_id = a.id) AS transaction_count
+  const rows = db.prepare(`SELECT a.*, (SELECT COUNT(*) FROM transactions t WHERE t.account_id = a.id) AS transaction_count,
+      (SELECT MIN(t.date) FROM transactions t WHERE t.account_id = a.id AND t.pending = 0) AS first_date
     FROM accounts a ORDER BY source, org_name, name`).all() as { id: string }[]
   res.json(rows.map((a) => ({ ...a, replaced_by: replaced.get(a.id) ?? null })))
 })
@@ -721,8 +731,22 @@ const overdue = (key: string) => {
   const last = meta.get(key)
   return !last || Date.now() - Date.parse(last) > 20 * 60 * 60 * 1000
 }
+// Older history comes in a few 90-day windows per run (see fetchOlderHistory),
+// at most once every 20 hours so restarts don't use up SimpleFIN's daily requests.
+async function olderHistory() {
+  if (!isConnected() || historyState()?.done || !overdue('last_history_run')) return
+  meta.set('last_history_run', new Date().toISOString())
+  try {
+    const { added, state } = await fetchOlderHistory()
+    console.log(`Older history: ${added} transactions added${state?.done ? ', reached the start of what SimpleFIN has' : `, back to ${state?.before ?? '?'} so far`}`)
+    if (added) await categorizeWithAi(Math.max(200, added))
+  } catch (err: any) {
+    console.error('Fetching older history failed:', err.message)
+  }
+}
 async function dailyJob() {
   if (isConnected()) await syncAndCategorize().catch((err) => console.error('Scheduled sync failed:', err.message))
+  await olderHistory()
   if (await aiAvailable()) await generateBriefing().catch((err) => console.error('Briefing failed:', err.message))
   backup()
 }
@@ -737,6 +761,9 @@ async function startup() {
     }
   }
   if (overdue('last_sync')) await dailyJob()
-  else if (overdue('last_backup')) backup()
+  else {
+    if (overdue('last_backup')) backup()
+    await olderHistory()
+  }
 }
 startup()

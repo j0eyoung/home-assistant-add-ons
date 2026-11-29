@@ -72,7 +72,13 @@ export type Status = {
   toReview?: number
   // Reimbursable charges still waiting to be paid back.
   owedToYou?: OwedBrief
+  // How far back bank-synced history goes; done once SimpleFIN has no older history.
+  history?: { oldest: string | null; done: boolean; error: string | null }
 }
+
+// Dates with the year: "Jul 3, 2026".
+export const fullDate = (d: string) =>
+  new Date(`${d}T00:00:00Z`).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
 
 // Short dates for lists: "Nov 28" (and the year when it isn't this year).
 export const shortDate = (d: string) =>

@@ -128,7 +128,7 @@ export function CsvImport({ accounts, onError, onDone }: { accounts: Account[]; 
     <section>
       <h2>Import from your bank</h2>
       <p className="muted">
-        Fill in history older than bank sync reaches (about 90 days), or an account sync can't reach. On the bank's website, download your transactions as{' '}
+        Fill in history older than your bank gives bank sync, or an account sync can't reach. On the bank's website, download your transactions as{' '}
         <strong>QFX</strong> or <strong>OFX</strong> (often labeled "Quicken" or "Money") if it's offered, otherwise <strong>CSV</strong>. You can pick several
         files at once. Anything bank sync already has, or that you imported before, is skipped.
       </p>

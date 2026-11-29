@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.8.3 - All the History Your Bank Has
+
+### 🐞 Fixes
+* **History only went back about 90 days before you connected.** SimpleFIN hands out 90 days per request, and the first sync asked for a year in one go, so the rest never came. The app now goes back 90 days at a time, almost two years' worth each day, until your banks have nothing older, and the new charges get categorized as they come in. How far back depends on the bank.
+
+### 🔧 Improvements
+* Accounts shows how far back your history goes and whether older history is still coming in, and each account shows the date its transactions start.
+* Charges you already imported from a bank file, or moved over when merging a reconnected account, aren't added a second time.
 ## 0.8.2 - Right Payday for Twice-a-Month Pay
 
 ### 🐞 Fixes

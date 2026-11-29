@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import { api, dollars, money, monthLabel, thisMonth } from './api.ts'
+import { api, dollars, fullDate, money, monthLabel, thisMonth } from './api.ts'
 import type { BudgetRow, Status } from './api.ts'
 import { Backups } from './Backups.tsx'
 import { CashFlow } from './CashFlow.tsx'
@@ -531,6 +531,13 @@ function Accounts({ status, onError, onStatus }: PageProps & { status: Status | 
           SimpleFIN allows about 24 requests a day; the app syncs once a day on its own.
           {status?.health?.lastBackup ? ` Last backup ${new Date(status.health.lastBackup).toLocaleString()}.` : ''}
         </p>
+        {status?.connected && status.history?.oldest && (
+          <p className="muted">
+            {status.history.done
+              ? <>Your bank history goes back to {fullDate(status.history.oldest)}, as far as your banks give SimpleFIN. For anything older, download it from your bank and use Import from your bank below.</>
+              : <>Your bank history goes back to {fullDate(status.history.oldest)} so far. The app is getting older history from SimpleFIN, 90 days at a time, a bit more each day, until your banks have no more.{status.history.error ? ` The last try failed: ${status.history.error}` : ''}</>}
+          </p>
+        )}
       </section>
 
       <CsvImport accounts={accounts} onError={onError} onDone={load} />
@@ -549,7 +556,7 @@ function Accounts({ status, onError, onStatus }: PageProps & { status: Status | 
                     <select value={a.type} onChange={(e) => setType(a, e.target.value)}>
                       {ACCOUNT_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
                     </select>
-                    {' '}as of {a.balance_date} · {a.transaction_count} transactions
+                    {' '}as of {a.balance_date} · {a.transaction_count} transactions{a.first_date ? ` since ${fullDate(a.first_date)}` : ''}
                     {' '}<button className="link" onClick={() => remove(a)}>Delete</button>
                   </div>
                 </div>
