@@ -12,6 +12,10 @@ export type Income = {
   paycheck: number // net, per paycheck
   schedule: Schedule // biweekly = every 14 days; semimonthly = twice a month
   lastPayday: string // any real payday; weekly and biweekly schedules count from it
+  // Twice-a-month and monthly pay: the days of the month it's paid on (see
+  // payDate: 14 = the 14th, 0 = the last day, -1 = the day before it). Worked
+  // out from the deposits; without them, from lastPayday's day of the month.
+  payDays?: number[]
   bonuses: Bonus[] // at today's pay; they grow with raises
   side: number // other monthly income
   raises: Raise[] // new paycheck from a month on
@@ -52,30 +56,100 @@ const dayNum = (date: string) => Math.round(Date.parse(`${date}T00:00:00Z`) / DA
 export const monthsBetween = (from: string, to: string) =>
   (Number(to.slice(0, 4)) - Number(from.slice(0, 4))) * 12 + Number(to.slice(5, 7)) - Number(from.slice(5, 7))
 
-// The first payday after `date` (YYYY-MM-DD). Weekly and biweekly count from
-// lastPayday. Monthly pay lands on lastPayday's day of the month; twice-a-month
-// pay on that day and the one 15 days off it (the 15th and the last day when
-// lastPayday is at the month's end). Days past a month's end land on its last day.
+const fromDay = (n: number) => new Date(n * DAY).toISOString().slice(0, 10)
+const weekday = (date: string) => new Date(`${date}T00:00:00Z`).getUTCDay() // 0 = Sunday
+const lastDayOf = (month: string) => Number(new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).toISOString().slice(8, 10))
+
+// US bank holidays (the Federal Reserve's list). One on a Sunday is observed on
+// the Monday; on a Saturday banks are open the Friday before.
+const holidayCache = new Map<number, Set<string>>()
+function bankHolidays(year: number): Set<string> {
+  const cached = holidayCache.get(year)
+  if (cached) return cached
+  const ymd = (m: number, d: number) => `${year}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`
+  // The nth given weekday (0 = Sunday) of a month; n = -1 for the last one.
+  const nth = (m: number, wd: number, n: number) => {
+    if (n > 0) return ymd(m, 1 + ((wd - weekday(ymd(m, 1)) + 7) % 7) + (n - 1) * 7)
+    const last = lastDayOf(`${year}-${String(m).padStart(2, '0')}`)
+    return ymd(m, last - ((weekday(ymd(m, last)) - wd + 7) % 7))
+  }
+  const fixed = (m: number, d: number) => (weekday(ymd(m, d)) === 0 ? fromDay(dayNum(ymd(m, d)) + 1) : ymd(m, d))
+  const set = new Set([
+    fixed(1, 1), nth(1, 1, 3), nth(2, 1, 3), nth(5, 1, -1), fixed(6, 19), fixed(7, 4),
+    nth(9, 1, 1), nth(10, 1, 2), fixed(11, 11), nth(11, 4, 4), fixed(12, 25),
+  ])
+  holidayCache.set(year, set)
+  return set
+}
+
+// Pay due on a weekend or bank holiday comes the business day before.
+export function businessDayOnOrBefore(date: string): string {
+  let d = date
+  while (weekday(d) === 0 || weekday(d) === 6 || bankHolidays(Number(d.slice(0, 4))).has(d)) d = fromDay(dayNum(d) - 1)
+  return d
+}
+
+// When pay set for `day` of `month` arrives: 1-28 is that day of the month
+// (a later one is the month's last day at most), 0 the month's last day, -1 the
+// day before it, and so on; moved to the business day before when needed.
+export function payDate(month: string, day: number): string {
+  const last = lastDayOf(month)
+  const d = day <= 0 ? last + day : Math.min(day, last)
+  return businessDayOnOrBefore(`${month}-${String(d).padStart(2, '0')}`)
+}
+
+const PAY_DAY_CHOICES = [...Array.from({ length: 28 }, (_, i) => i + 1), 0, -1, -2, -3]
+
+// The pay days (see payDate) that explain these deposit dates best: `count`
+// of them, each taking the deposits it explains. Ties go to the rule that
+// moves pay the fewest days. Null when the deposits don't show a pattern.
+export function detectPayDays(dates: string[], count: number): number[] | null {
+  let left = [...new Set(dates)]
+  const days: number[] = []
+  for (let n = 0; n < count && left.length; n++) {
+    let best: { day: number; hits: string[]; shift: number } | null = null
+    for (const day of PAY_DAY_CHOICES) {
+      let shift = 0
+      const hits = left.filter((date) => {
+        // Pay due on the 1st can arrive late the month before.
+        for (const month of [date.slice(0, 7), addMonths(date.slice(0, 7), 1)]) {
+          if (payDate(month, day) !== date) continue
+          const last = lastDayOf(month)
+          shift += dayNum(`${month}-${String(day <= 0 ? last + day : Math.min(day, last)).padStart(2, '0')}`) - dayNum(date)
+          return true
+        }
+        return false
+      })
+      if (hits.length && (!best || hits.length > best.hits.length || (hits.length === best.hits.length && shift < best.shift))) best = { day, hits, shift }
+    }
+    if (!best) break
+    days.push(best.day)
+    left = left.filter((d) => !best!.hits.includes(d))
+  }
+  return days.length === count ? days : null
+}
+
+// The first payday after `date` (YYYY-MM-DD), on the day the money arrives.
+// Weekly and biweekly count from lastPayday. Monthly and twice-a-month pay land
+// on payDays; without them, on lastPayday's day of the month and (twice a
+// month) the one 15 days off it. A weekend or bank holiday moves pay earlier.
 export function nextPayday(inc: Income, date: string): string {
-  const fromDay = (n: number) => new Date(n * DAY).toISOString().slice(0, 10)
   const after = dayNum(date)
   if (inc.schedule === 'weekly' || inc.schedule === 'biweekly') {
     const step = inc.schedule === 'weekly' ? 7 : 14
     const anchor = dayNum(inc.lastPayday)
-    // The smallest anchor + k * step that is after `date` (k may be negative).
-    return fromDay(anchor + Math.ceil((after + 1 - anchor) / step) * step)
-  }
-  const d = Number(inc.lastPayday.slice(8, 10))
-  const days = inc.schedule === 'monthly' ? [d] : d >= 28 ? [15, 31] : d > 15 ? [d - 15, d] : [d, d + 15]
-  for (let k = 0; k < 3; k++) {
-    const month = addMonths(date.slice(0, 7), k)
-    const last = Number(new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).toISOString().slice(8, 10))
-    for (const day of days) {
-      const candidate = `${month}-${String(Math.min(day, last)).padStart(2, '0')}`
-      if (candidate > date) return candidate
+    // The first anchor + k * step whose (possibly earlier) pay date is after `date`.
+    for (let k = Math.ceil((after + 1 - anchor) / step); ; k++) {
+      const paid = businessDayOnOrBefore(fromDay(anchor + k * step))
+      if (paid > date) return paid
     }
   }
-  return fromDay(after + 30)
+  const d = Number(inc.lastPayday.slice(8, 10))
+  const wanted = inc.schedule === 'monthly' ? 1 : 2
+  const days = inc.payDays?.length === wanted ? inc.payDays
+    : inc.schedule === 'monthly' ? [d] : d >= 28 ? [15, 0] : d > 15 ? [d - 15, d] : [d, d + 15]
+  const candidates = [0, 1, 2, 3].flatMap((k) => days.map((day) => payDate(addMonths(date.slice(0, 7), k), day)))
+  return candidates.filter((c) => c > date).sort()[0] ?? fromDay(after + 30)
 }
 
 // How many paychecks land in a month.

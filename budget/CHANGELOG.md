@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.8.2 - Right Payday for Twice-a-Month Pay
+
+### 🐞 Fixes
+* **Until payday showed the wrong day for pay that comes twice a month.** It guessed the days from your last paycheck, so a paycheck moved to a Friday by a weekend threw every later date off (the 12th instead of the 14th). It now works out the rule from your recent paychecks, like "the 14th and the day before the last day", and moves a payday that falls on a weekend or bank holiday to the business day before. Pay that comes every week or two, or once a month, follows the same weekend and holiday rule.
+
+### 🔧 Improvements
+* The Plan tab's Income section says which days of the month your paychecks come on.
+
 ## 0.8.1 - Pets, Nicotine and Easier New Categories
 
 ### 🌟 Features

@@ -45,6 +45,14 @@ type OnError = (message: string) => void
 const SCHEDULES: Schedule[] = ['weekly', 'biweekly', 'semimonthly', 'monthly']
 const SCHEDULE_LABELS: Record<Schedule, string> = { weekly: 'every week', biweekly: 'every 2 weeks', semimonthly: 'twice a month', monthly: 'once a month' }
 const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+// A pay day as payDate() reads it: 14 = the 14th, 0 = the last day, -1 = the day before it.
+const payDayWords = (d: number) => {
+  if (d === 0) return 'the last day'
+  if (d === -1) return 'the day before the last day'
+  if (d < 0) return `${-d} days before the last day`
+  const suffix = d % 10 === 1 && d !== 11 ? 'st' : d % 10 === 2 && d !== 12 ? 'nd' : d % 10 === 3 && d !== 13 ? 'rd' : 'th'
+  return `the ${d}${suffix}`
+}
 
 const when = (m: string | null | undefined) => (m ? monthLabel(m) : 'not in 10 yrs')
 
@@ -574,6 +582,12 @@ function PlanEditor({ report, aiReady, onError, onDone }: { report: Report; aiRe
           {detected.side ? `; other income about ${dollars(detected.side)}/mo` : ''}.
           {detected.bonuses.length < 2 ? ' Bank sync only reaches back about 90 days; import older history (Accounts tab) to pick up the rest of your bonuses.' : ''}
         </p>
+        {income.payDays?.length === (income.schedule === 'semimonthly' ? 2 : income.schedule === 'monthly' ? 1 : -1) && (
+          <p className="muted">
+            Your paychecks come on {[...income.payDays].sort((a, b) => (a <= 0 ? 31 + a : a) - (b <= 0 ? 31 + b : b)).map(payDayWords).join(' and ')} of
+            the month, or the business day before when that's a weekend or bank holiday.
+          </p>
+        )}
 
         <h3>Bonuses</h3>
         {income.bonuses.length > 0 && (

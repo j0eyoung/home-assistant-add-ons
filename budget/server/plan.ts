@@ -1,7 +1,7 @@
 import crypto from 'node:crypto'
 import { addMonths, estimateMinimum, promoDeadline } from '../shared/payoff.ts'
 import {
-  SCHEDULES, deadlineGoals, eventsIn, goalDeadline, goalDone, goalMonth, maxSpending, meetsDeadline, project, scheduledPay,
+  SCHEDULES, deadlineGoals, detectPayDays, eventsIn, goalDeadline, goalDone, goalMonth, maxSpending, meetsDeadline, project, scheduledPay,
 } from '../shared/plan-math.ts'
 import type { Bonus, Context, Goal, Income, Plan, PlanDebt, PlanEvent, PlanState, Raise, Schedule } from '../shared/plan-math.ts'
 import { askClaude } from './claude.ts'
@@ -99,12 +99,32 @@ function detectSchedule(dates: string[]): Schedule {
   return gaps.filter((g) => g === 14).length >= gaps.length * 0.75 ? 'biweekly' : 'semimonthly'
 }
 
+// The latest paycheck on the usual beat: a weekly or biweekly paycheck moved
+// earlier by a holiday would shift every later payday off it.
+function steadyPayday(dates: string[], schedule: Schedule): string {
+  if (!dates.length) return today()
+  if (schedule !== 'weekly' && schedule !== 'biweekly') return dates.at(-1)!
+  const step = schedule === 'weekly' ? 7 : 14
+  const counts = new Map<number, number>()
+  for (const d of dates) counts.set(dayNum(d) % step, (counts.get(dayNum(d) % step) ?? 0) + 1)
+  const usual = [...counts.entries()].sort((a, b) => b[1] - a[1])[0][0]
+  return dates.filter((d) => dayNum(d) % step === usual).at(-1)!
+}
+
+// Twice-a-month and monthly pay: the days of the month the paychecks follow.
+function payDaysFor(schedule: Schedule, h = incomeHistory()): number[] | undefined {
+  if (schedule !== 'semimonthly' && schedule !== 'monthly') return undefined
+  return detectPayDays(h.paychecks.slice(-12).map((d) => d.date), schedule === 'monthly' ? 1 : 2) ?? undefined
+}
+
 function detectedIncome(h = incomeHistory()): Income {
   const recent = h.paychecks.slice(-8)
+  const schedule = detectSchedule(recent.map((d) => d.date))
   return {
     paycheck: recent.length ? round(median(recent.map((d) => d.amount))) : 0,
-    schedule: detectSchedule(recent.map((d) => d.date)),
-    lastPayday: recent.at(-1)?.date ?? today(),
+    schedule,
+    lastPayday: steadyPayday(recent.map((d) => d.date), schedule),
+    payDays: payDaysFor(schedule, h),
     // The latest bonus in each month of the year that had one.
     bonuses: [...new Map(h.bonuses.map((d) => [Number(d.date.slice(5, 7)), round(d.amount)])).entries()]
       .map(([month, amount]) => ({ month, amount }))
@@ -152,11 +172,14 @@ export function normalizePlan(input: any): Plan {
   const accountIds = new Set((db.prepare('SELECT id FROM accounts').all() as { id: string }[]).map((a) => a.id))
   const ids = new Set<string>()
   const spending = numOr(input?.spending, null)
+  const schedule: Schedule = SCHEDULES.includes(inc.schedule) ? inc.schedule : 'biweekly'
   return {
     income: {
       paycheck: Math.max(0, numOr(inc.paycheck, 0)),
-      schedule: SCHEDULES.includes(inc.schedule) ? inc.schedule : 'biweekly',
+      schedule,
       lastPayday: dateOrNull(inc.lastPayday) ?? detectedIncome().lastPayday,
+      // Always from the deposits, never saved: the Plan has no field for it.
+      payDays: payDaysFor(schedule),
       bonuses: normalizeBonuses(inc),
       side: Math.max(0, numOr(inc.side, 0)),
       raises: list(inc.raises)
