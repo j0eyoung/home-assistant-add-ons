@@ -651,7 +651,7 @@ def grocery_rebuild(start: Optional[str] = None):
 
 class GItem(BaseModel):
     name: str = Field(min_length=1, max_length=200)
-    qty: float = 1
+    qty: float = Field(1, ge=0, le=100000)
     unit: str = Field("", max_length=20)
     store: Optional[str] = Field(None, max_length=40)     # unset: where the cook filed it before, else a guess
     aisle: Optional[str] = Field(None, max_length=40)

@@ -1,6 +1,7 @@
 """Build the grocery list from the plan: scale by headcount, merge duplicates, subtract the pantry,
 group by store and aisle. Also the shared name/unit/quantity helpers the rest of the app uses."""
 import json
+import math
 import re
 import unicodedata
 from fractions import Fraction
@@ -96,13 +97,14 @@ def family(unit):
 
 
 def to_qty(v):
-    """2, '2', '1/2', '1 1/2', '1.5' -> float; anything else -> 0."""
+    """2, '2', '1/2', '1 1/2', '1.5' -> float; anything else (and anything absurd, like '1e400') -> 0."""
     if isinstance(v, (int, float)) and not isinstance(v, bool):
         return float(v) if v == v and abs(v) < 1e7 else 0.0
     try:
-        return float(sum(Fraction(p) for p in str(v).strip().split()))
-    except (ValueError, ZeroDivisionError, TypeError):
+        q = float(sum(Fraction(p) for p in str(v).strip()[:40].split()))
+    except (ValueError, ZeroDivisionError, TypeError, OverflowError):
         return 0.0
+    return q if abs(q) < 1e7 else 0.0
 
 
 def clean_store(s):
@@ -296,6 +298,8 @@ def listing():
     items = db.rows("SELECT * FROM grocery ORDER BY aisle, name")
     groups = {}
     for i in items:
+        if isinstance(i["qty"], float) and not math.isfinite(i["qty"]):
+            i["qty"] = 0        # an infinite amount saved by an older version would make the whole list unreadable
         groups.setdefault(i["store"] if i["store"] in STORE_LABEL else "other", {}).setdefault(i["aisle"], []).append(i)
     return [{"store": s, "label": STORE_LABEL[s],
              "aisles": [{"aisle": a, "items": groups[s][a]} for a in sorted(groups[s])]}
