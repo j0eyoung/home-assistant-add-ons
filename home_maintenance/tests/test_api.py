@@ -70,3 +70,6 @@ def test_index_serves_ui_with_version(client):
     r = client.get("/")
     assert r.status_code == 200 and "static/app.js?v=0." in r.text and "__V__" not in r.text
     assert client.get("/static/app.js").status_code == 200 and client.get("/static/icon.png").status_code == 200
+    # the shared design system ships inside the add-on folder (copied by scripts/sync_design.py)
+    assert "static/ds/ds.css?v=0." in r.text and "static/ds/ds.js?v=0." in r.text
+    assert client.get("/static/ds/ds.css").status_code == 200 and client.get("/static/ds/ds.js").status_code == 200

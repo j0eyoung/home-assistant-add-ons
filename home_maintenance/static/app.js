@@ -1,51 +1,22 @@
 "use strict";
-// Phone-first UI. All requests use relative URLs (Home Assistant ingress serves this under a per-install prefix).
-// User text is only ever put into the page with textContent (the h() helper), never as HTML.
+// Phone-first UI on the shared design system (static/ds: DS.h, DS.api, DS.sheet, DS.toast, DS.tabbar).
+// All requests use relative URLs (Home Assistant ingress serves this under a per-install prefix).
+// User text is only ever put into the page as text (DS.h), never as HTML.
 
+const { h, icon } = DS;
 const view = document.getElementById("view");
 let S = null;                       // /api/state
 let tab = (() => { try { return localStorage.getItem("hm-tab") || "tasks"; } catch { return "tasks"; } })();
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-function h(tag, props, ...kids) {
-  const e = document.createElement(tag);
-  for (const [k, v] of Object.entries(props || {})) {
-    if (v == null || v === false) continue;
-    if (k === "class") e.className = v;
-    else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
-    else if (v === true) e.setAttribute(k, "");
-    else e.setAttribute(k, v);
-  }
-  for (const kid of kids.flat()) if (kid != null && kid !== false) e.append(kid.nodeType ? kid : document.createTextNode(kid));
-  return e;
-}
-
-async function api(path, opt = {}) {
-  const r = await fetch("api/" + path, {
-    method: opt.method || (opt.json || opt.body ? "POST" : "GET"),
-    headers: { ...(opt.json ? { "content-type": "application/json" } : {}), ...(opt.headers || {}) },
-    body: opt.json ? JSON.stringify(opt.json) : opt.body,
-  });
-  if (!r.ok) {
-    let msg = r.statusText || "Something went wrong";
-    try {
-      const j = await r.json();
-      msg = typeof j.detail === "string" ? j.detail : (j.detail || []).map(d => d.msg).join("; ") || msg;
-    } catch { /* keep statusText */ }
-    throw new Error(msg);
-  }
-  return r.json();
-}
-
-let toastTimer;
-function toast(msg) {
-  const t = document.getElementById("toast");
-  t.textContent = msg;
-  t.hidden = false;
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { t.hidden = true; }, 4000);
-}
-const fail = e => toast(e.message || String(e));
+// opt.json: a JSON body (POST unless opt.method says otherwise); opt.body: a file or other raw body
+const api = (path, opt = {}) => DS.api("api/" + path, {
+  method: opt.method || (opt.json !== undefined || opt.body ? "POST" : "GET"),
+  body: opt.json !== undefined ? opt.json : opt.body,
+  headers: opt.headers,
+});
+const toast = msg => DS.toast(msg);
+const fail = e => DS.toast(e.message || String(e), { kind: "bad" });
 
 async function load() {
   try { S = await api("state"); } catch (e) { fail(e); return; }
@@ -56,7 +27,9 @@ async function load() {
 const fmtDate = iso => { const [y, m, d] = iso.split("-").map(Number); return `${MONTHS[m - 1]} ${d}, ${y}`; };
 const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
 const money = v => (v == null ? "" : "$" + Number(v).toFixed(2));
-const badge = (text, kind) => h("span", { class: "badge " + (kind || "") }, text);
+const TONE = { ok: "ds-chip--ok", soon: "ds-chip--warn", bad: "ds-chip--bad" };
+const badge = (text, kind) => h("span", { class: ["ds-chip", TONE[kind]] }, text);
+const btn = (label, onclick, kind = "") => h("button", { type: "button", class: "ds-btn ds-btn--small " + kind, onclick }, label);
 
 function dueText(t) {
   const d = t.days_until;
@@ -67,43 +40,37 @@ function dueText(t) {
 const every = t => `Every ${t.interval_value === 1 ? t.interval_unit.replace(/s$/, "") : t.interval_value + " " + t.interval_unit}`;
 const seasonText = t => t.active_months ? "Only " + t.active_months.split(",").map(m => MONTHS[m - 1]).join(", ") : "";
 
-// ---------- dialogs ----------
-function dialog(title, body, actions) {
-  const d = h("dialog", {}, h("h3", {}, title), body, h("div", { class: "dialog-actions" }, actions));
-  d.addEventListener("close", () => d.remove());
-  document.body.append(d);
-  d.showModal();
-  return d;
-}
-
-// fields: [{name, label, type, options:[[value,label]], hint, required, step, rows}]
-function formDialog(title, fields, initial, submitLabel, onSubmit) {
+// ---------- sheets ----------
+// fields: [{name, label, type, options:[[value,label]], hint, required, step, half, nullable}]
+function formSheet(title, fields, initial, submitLabel, onSubmit) {
   const inputs = {};
-  const form = h("form", { method: "dialog" });
-  const err = h("div", { class: "err" });
+  const form = h("form", { id: "hm-form", novalidate: true });
+  const err = h("p", { class: "ds-field__error", role: "alert" });
   let pair = [];
-  const flush = () => { if (pair.length) { form.append(h("div", { class: "two" }, pair)); pair = []; } };
+  const flush = () => { if (pair.length) { form.append(h("div", { class: "ds-field-row" }, pair)); pair = []; } };
   for (const f of fields) {
     let el;
-    if (f.type === "select") el = h("select", {}, f.options.map(([v, l]) => h("option", { value: v }, l)));
-    else if (f.type === "textarea") el = h("textarea", {});
-    else el = h("input", { type: f.type || "text", step: f.step, inputmode: f.inputmode, placeholder: f.hint || "", min: f.min });
+    if (f.type === "select") el = h("select", { class: "ds-select" }, f.options.map(([v, l]) => h("option", { value: String(v) }, l)));
+    else if (f.type === "textarea") el = h("textarea", { class: "ds-textarea", placeholder: f.hint || "" });
+    else el = h("input", { class: "ds-input", type: f.type || "text", step: f.step, inputmode: f.inputmode, placeholder: f.hint || "", min: f.min });
     if (f.required) el.required = true;
     el.value = initial && initial[f.name] != null ? initial[f.name] : (f.default ?? "");
     inputs[f.name] = el;
-    const lab = h("label", {}, f.label, el);
+    const lab = h("label", { class: "ds-field" }, h("span", { class: "ds-field__label" }, f.label), el);
     if (f.half) pair.push(lab); else { flush(); form.append(lab); }
     if (pair.length === 2) flush();
   }
   flush();
   form.append(err);
-  const dlg = dialog(title, form, [
-    h("button", { type: "button", onclick: () => dlg.close() }, "Cancel"),
-    h("button", { class: "primary", type: "submit", form: "hm-form" }, submitLabel),
-  ]);
-  form.id = "hm-form";
+  const save = h("button", { class: "ds-btn ds-btn--primary", type: "submit", form: "hm-form" }, submitLabel);
+  const s = DS.sheet({ title, body: form, foot: h("div", { class: "ds-actions ds-actions--end" },
+    h("button", { class: "ds-btn", type: "button", onclick: () => s.close() }, "Cancel"), save) });
+  const first = form.querySelector("input, textarea, select");
+  if (first && !initial) first.focus();
   form.addEventListener("submit", async ev => {
     ev.preventDefault();
+    const missing = fields.find(f => f.required && !inputs[f.name].value.trim());
+    if (missing) { err.textContent = `${missing.label} is needed.`; inputs[missing.name].setAttribute("aria-invalid", "true"); inputs[missing.name].focus(); return; }
     const out = {};
     for (const f of fields) {
       let v = inputs[f.name].value.trim();
@@ -111,16 +78,15 @@ function formDialog(title, fields, initial, submitLabel, onSubmit) {
       else if (v === "" && f.nullable) v = undefined;
       out[f.name] = v;
     }
-    try { await onSubmit(out); dlg.close(); await load(); } catch (e) { err.textContent = e.message; }
+    save.setAttribute("aria-busy", "true");
+    try { await onSubmit(out); s.close(); await load(); } catch (e) { err.textContent = e.message; } finally { save.removeAttribute("aria-busy"); }
   });
-  return dlg;
+  return s;
 }
 
-function confirmDialog(text, label, onYes) {
-  const dlg = dialog("Are you sure?", h("p", {}, text), [
-    h("button", { onclick: () => dlg.close() }, "Cancel"),
-    h("button", { class: "danger", onclick: async () => { dlg.close(); try { await onYes(); await load(); } catch (e) { fail(e); } } }, label),
-  ]);
+async function confirmThen(text, label, onYes) {
+  if (!(await DS.confirm({ title: "Are you sure?", text, ok: label, danger: true }))) return;
+  try { await onYes(); await load(); } catch (e) { fail(e); }
 }
 
 // ---------- tasks ----------
@@ -142,12 +108,11 @@ function cleanTask(v) {
 }
 
 function addTask() {
-  formDialog("New task", taskFields(), null, "Add", v => api("tasks", { json: cleanTask(v) }));
+  formSheet("New task", taskFields(), null, "Add", v => api("tasks", { json: cleanTask(v) }));
 }
 
 function editTask(t) {
-  const fields = taskFields();
-  formDialog("Edit task", fields, { ...t, appliance_id: t.appliance_id ?? "" }, "Save", v => {
+  formSheet("Edit task", taskFields(), { ...t, appliance_id: t.appliance_id ?? "" }, "Save", v => {
     const body = cleanTask(v);
     // a cleared optional field has to be sent as "" to clear it
     body.active_months = v.active_months || "";
@@ -157,7 +122,7 @@ function editTask(t) {
 }
 
 function doneTask(t) {
-  formDialog("Done: " + t.name, [
+  formSheet("Done: " + t.name, [
     { name: "on", label: "Date", type: "date", default: new Date().toLocaleDateString("en-CA") },
     { name: "note", label: "Note", type: "textarea" },
     { name: "parts", label: "Parts used (for reordering)", hint: "MERV 11, 20x25x1" },
@@ -168,41 +133,46 @@ function doneTask(t) {
 async function showHistory(t) {
   let rows;
   try { rows = await api(`tasks/${t.id}/history`); } catch (e) { return fail(e); }
-  const body = rows.length ? h("div", {}, rows.map(r => h("div", { class: "card" },
-    h("div", { class: "row" }, h("span", { class: "title" }, fmtDate(r.done_on)), h("span", { class: "muted" }, money(r.cost))),
-    r.parts && h("div", { class: "muted" }, "Parts: " + r.parts),
-    r.note && h("div", {}, r.note)))) : h("p", { class: "muted" }, "Nothing logged yet.");
-  const dlg = dialog("History: " + t.name, body, [h("button", { onclick: () => dlg.close() }, "Close")]);
+  const body = rows.length ? h("div", {}, rows.map(r => h("div", { class: "ds-card history" },
+    h("div", { class: "card-top" }, h("span", { class: "card-title" }, fmtDate(r.done_on)), h("span", { class: "ds-muted ds-num" }, money(r.cost))),
+    r.parts && h("div", { class: "ds-muted ds-small" }, "Parts: " + r.parts),
+    r.note && h("div", {}, r.note)))) : h("p", { class: "ds-muted" }, "Nothing logged yet.");
+  const s = DS.sheet({ title: "History: " + t.name, body,
+    foot: h("div", { class: "ds-actions ds-actions--end" }, h("button", { class: "ds-btn", type: "button", onclick: () => s.close() }, "Close")) });
 }
 
 function taskCard(t) {
   const sleeping = !t.in_season && t.days_until > 0;
   const snoozed = t.snoozed_until && t.snoozed_until > new Date().toLocaleDateString("en-CA");
   const app = t.appliance_id && S.appliances.find(a => a.id === t.appliance_id);
-  return h("div", { class: `card ${t.status} ${sleeping ? "sleeping" : ""}` },
-    h("div", { class: "row" }, h("span", { class: "title" }, t.name),
+  return h("article", { class: ["ds-card", t.status, sleeping && "sleeping"] },
+    h("div", { class: "card-top" }, h("span", { class: "card-title" }, t.name),
       badge(t.status === "overdue" ? "Overdue" : t.status === "soon" ? "Due soon" : "OK",
         t.status === "overdue" ? "bad" : t.status === "soon" ? "soon" : "ok")),
-    h("div", { class: "muted" }, dueText(t)),
-    h("div", {}, badge(every(t)), t.active_months && badge(seasonText(t)), sleeping && badge("Sleeping until season"),
+    h("div", { class: "ds-muted ds-small" }, dueText(t)),
+    h("div", { class: "ds-chips" }, badge(every(t)), t.active_months && badge(seasonText(t)), sleeping && badge("Sleeping until season"),
       snoozed && badge("Snoozed to " + fmtDate(t.snoozed_until)), app && badge(app.name)),
-    t.last_done && h("div", { class: "muted" }, "Last done " + fmtDate(t.last_done)),
-    t.notes && h("div", { class: "muted" }, t.notes),
-    h("div", { class: "actions" },
-      h("button", { class: "primary", onclick: () => doneTask(t) }, "Done"),
-      h("button", { onclick: () => api(`tasks/${t.id}/snooze`, { json: { days: 3 } }).then(() => { toast("Snoozed 3 days"); load(); }).catch(fail) }, "Snooze 3 days"),
-      h("button", { onclick: () => showHistory(t) }, "History"),
-      h("button", { onclick: () => editTask(t) }, "Edit"),
-      h("button", { class: "danger", onclick: () => confirmDialog(`Delete "${t.name}" and its history?`, "Delete", () => api("tasks/" + t.id, { method: "DELETE" })) }, "Delete")));
+    t.last_done && h("div", { class: "ds-muted ds-small" }, "Last done " + fmtDate(t.last_done)),
+    t.notes && h("div", { class: "ds-muted ds-small" }, t.notes),
+    h("div", { class: "ds-actions" },
+      btn("Done", () => doneTask(t), "ds-btn--primary"),
+      btn("Snooze 3 days", () => api(`tasks/${t.id}/snooze`, { json: { days: 3 } }).then(() => { toast("Snoozed 3 days"); load(); }).catch(fail)),
+      btn("History", () => showHistory(t)),
+      btn("Edit", () => editTask(t)),
+      btn("Delete", () => confirmThen(`Delete "${t.name}" and its history?`, "Delete", () => api("tasks/" + t.id, { method: "DELETE" })), "ds-btn--danger")));
 }
 
 function tasksView() {
   const due = S.tasks.filter(t => t.due).length;
   return [
-    h("div", { class: "bar" }, h("span", { class: "muted" }, due ? plural(due, "task") + " due now" : "Nothing due right now"),
-      h("button", { class: "primary", onclick: addTask }, "+ Task")),
-    S.tasks.length ? S.tasks.map(taskCard) : h("div", { class: "empty muted" }, "No tasks yet."),
+    h("div", { class: "bar" }, h("span", { class: "ds-muted" }, due ? plural(due, "task") + " due now" : "Nothing due right now"),
+      h("button", { class: "ds-btn ds-btn--primary", type: "button", onclick: addTask }, icon("plus"), "Task")),
+    S.tasks.length ? h("div", { class: "ds-stack" }, S.tasks.map(taskCard)) : empty("No tasks yet.", "Add the jobs you do around the house and how often."),
   ];
+}
+
+function empty(title, text) {
+  return h("div", { class: "ds-empty" }, h("div", { class: "ds-empty__title" }, title), text && h("p", { class: "ds-empty__text" }, text));
 }
 
 // ---------- files (receipts, photos) ----------
@@ -241,18 +211,18 @@ function filePicker(kind, id) {
   const pick = (label, capture) => {
     const input = h("input", { type: "file", accept: "image/*,application/pdf", capture, hidden: true,
       onchange: () => upload(kind, id, input.files[0]) });
-    return [input, h("button", { class: "small", disabled: !ready, onclick: () => input.click() }, label)];
+    return [input, h("button", { type: "button", class: "ds-btn ds-btn--small", disabled: !ready, onclick: () => input.click() }, label)];
   };
-  return h("div", { class: "actions" }, pick("Add file", null), pick("Take photo", "environment"),
-    !ready && h("span", { class: "muted" }, "Set the s3_* options to store files."));
+  return h("div", { class: "ds-actions" }, pick("Add file", null), pick("Take photo", "environment"),
+    !ready && h("span", { class: "ds-muted ds-small" }, "Set the s3_* options to store files."));
 }
 
 function fileList(files) {
   if (!files || !files.length) return null;
   return h("div", { class: "files" }, files.map(f => h("span", {},
     h("a", { href: "api/files/" + f.id, target: "_blank", rel: "noopener" }, f.filename),
-    h("button", { class: "x", title: "Remove", "aria-label": "Remove " + f.filename,
-      onclick: () => confirmDialog(`Remove ${f.filename}?`, "Remove", () => api("files/" + f.id, { method: "DELETE" })) }, "×"))));
+    h("button", { type: "button", class: "ds-btn ds-btn--icon ds-btn--small", title: "Remove", "aria-label": "Remove " + f.filename,
+      onclick: () => confirmThen(`Remove ${f.filename}?`, "Remove", () => api("files/" + f.id, { method: "DELETE" })) }, icon("close")))));
 }
 
 // ---------- appliances ----------
@@ -268,7 +238,7 @@ const applianceFields = () => [
 ];
 
 function editAppliance(a) {
-  formDialog(a ? "Edit appliance" : "New appliance", applianceFields(), a, a ? "Save" : "Add",
+  formSheet(a ? "Edit appliance" : "New appliance", applianceFields(), a, a ? "Save" : "Add",
     v => a ? api("appliances/" + a.id, { method: "PATCH", json: v }) : api("appliances", { json: v }));
 }
 
@@ -278,24 +248,25 @@ function applianceCard(a) {
   const life = { unknown: null, ok: [`${a.age_years} of ${a.lifespan_years} years`, "ok"],
     aging: [`Aging: ${a.age_years} of ${a.lifespan_years} years`, "soon"], past: [`Past its ${a.lifespan_years} year lifespan`, "bad"] }[a.lifespan_status];
   const tasks = S.tasks.filter(t => t.appliance_id === a.id);
-  return h("div", { class: "card" },
-    h("div", { class: "row" }, h("span", { class: "title" }, a.name), h("span", { class: "muted" }, money(a.price))),
-    h("div", { class: "muted" }, [a.brand, a.model].filter(Boolean).join(" ") + (a.serial ? " · S/N " + a.serial : "")),
-    h("div", {}, warranty && badge(...warranty), life && badge(...life), a.purchase_date && badge("Bought " + fmtDate(a.purchase_date) + (a.store ? " at " + a.store : "")),
+  return h("article", { class: "ds-card" },
+    h("div", { class: "card-top" }, h("span", { class: "card-title" }, a.name), h("span", { class: "ds-muted ds-num" }, money(a.price))),
+    h("div", { class: "ds-muted ds-small" }, [a.brand, a.model].filter(Boolean).join(" ") + (a.serial ? " · S/N " + a.serial : "")),
+    h("div", { class: "ds-chips" }, warranty && badge(...warranty), life && badge(...life), a.purchase_date && badge("Bought " + fmtDate(a.purchase_date) + (a.store ? " at " + a.store : "")),
       tasks.map(t => badge(t.name + ": " + (t.status === "overdue" ? "overdue" : fmtDate(t.next_due)), t.status === "overdue" ? "bad" : ""))),
-    a.notes && h("div", { class: "muted" }, a.notes),
+    a.notes && h("div", { class: "ds-muted ds-small" }, a.notes),
     fileList(a.files),
     filePicker("appliances", a.id),
-    h("div", { class: "actions" }, h("button", { onclick: () => editAppliance(a) }, "Edit"),
-      h("button", { class: "danger", onclick: () => confirmDialog(`Delete "${a.name}" and its receipts? Linked tasks are kept.`, "Delete", () => api("appliances/" + a.id, { method: "DELETE" })) }, "Delete")));
+    h("div", { class: "ds-actions" }, btn("Edit", () => editAppliance(a)),
+      btn("Delete", () => confirmThen(`Delete "${a.name}" and its receipts? Linked tasks are kept.`, "Delete", () => api("appliances/" + a.id, { method: "DELETE" })), "ds-btn--danger")));
 }
 
 function appliancesView() {
   const soon = S.appliances.filter(a => a.warranty_status === "expiring").length;
   return [
-    h("div", { class: "bar" }, h("span", { class: "muted" }, soon ? plural(soon, "warranty") + " ending soon" : plural(S.appliances.length, "appliance")),
-      h("button", { class: "primary", onclick: () => editAppliance(null) }, "+ Appliance")),
-    S.appliances.length ? S.appliances.map(applianceCard) : h("div", { class: "empty muted" }, "No appliances yet. Add one to track its warranty and receipt."),
+    h("div", { class: "bar" }, h("span", { class: "ds-muted" }, soon ? plural(soon, "warranty") + " ending soon" : plural(S.appliances.length, "appliance")),
+      h("button", { class: "ds-btn ds-btn--primary", type: "button", onclick: () => editAppliance(null) }, icon("plus"), "Appliance")),
+    S.appliances.length ? h("div", { class: "ds-stack" }, S.appliances.map(applianceCard))
+      : empty("No appliances yet", "Add one to track its warranty and receipt."),
   ];
 }
 
@@ -309,21 +280,21 @@ const shutoffFields = () => [
 ];
 
 function editShutoff(s) {
-  formDialog(s ? "Edit shutoff" : "New shutoff", shutoffFields(), s, s ? "Save" : "Add",
+  formSheet(s ? "Edit shutoff" : "New shutoff", shutoffFields(), s, s ? "Save" : "Add",
     v => s ? api("shutoffs/" + s.id, { method: "PATCH", json: v }) : api("shutoffs", { json: v }));
 }
 
 function shutoffsView() {
   return [
-    h("div", { class: "bar" }, h("span", { class: "muted" }, "Where to turn things off in an emergency"),
-      h("button", { class: "primary", onclick: () => editShutoff(null) }, "+ Shutoff")),
-    S.shutoffs.length ? S.shutoffs.map(s => h("div", { class: "card" },
-      h("div", { class: "title" }, `${KIND_ICON[s.kind] || ""} ${s.name}`),
-      s.location && h("div", {}, s.location), s.notes && h("div", { class: "muted" }, s.notes),
+    h("div", { class: "bar" }, h("span", { class: "ds-muted" }, "Where to turn things off in an emergency"),
+      h("button", { class: "ds-btn ds-btn--primary", type: "button", onclick: () => editShutoff(null) }, icon("plus"), "Shutoff")),
+    S.shutoffs.length ? h("div", { class: "ds-stack" }, S.shutoffs.map(s => h("article", { class: "ds-card" },
+      h("div", { class: "card-title" }, h("span", { class: "shutoff-kind", "aria-hidden": "true" }, KIND_ICON[s.kind] || ""), s.name),
+      s.location && h("div", {}, s.location), s.notes && h("div", { class: "ds-muted ds-small" }, s.notes),
       fileList(s.files), filePicker("shutoffs", s.id),
-      h("div", { class: "actions" }, h("button", { onclick: () => editShutoff(s) }, "Edit"),
-        h("button", { class: "danger", onclick: () => confirmDialog(`Delete "${s.name}"?`, "Delete", () => api("shutoffs/" + s.id, { method: "DELETE" })) }, "Delete"))))
-      : h("div", { class: "empty muted" }, "Add your water, gas and electrical shutoffs with a photo of each."),
+      h("div", { class: "ds-actions" }, btn("Edit", () => editShutoff(s)),
+        btn("Delete", () => confirmThen(`Delete "${s.name}"?`, "Delete", () => api("shutoffs/" + s.id, { method: "DELETE" })), "ds-btn--danger")))))
+      : empty("No shutoffs yet", "Add your water, gas and electrical shutoffs with a photo of each."),
   ];
 }
 
@@ -333,30 +304,35 @@ async function pickSensors() {
   try { [sensors, cfg] = await Promise.all([api("toner/sensors"), api("toner")]); } catch (e) { return fail(e); }
   const chosen = new Set(cfg.entities.map(e => e.entity_id));
   const list = h("div", { class: "picker" });
-  const search = h("input", { type: "search", placeholder: "Filter sensors (try: toner, ink, black)", value: "toner" });
+  const search = h("input", { class: "ds-input", type: "search", placeholder: "Filter sensors (try: toner, ink, black)", value: "toner" });
   const draw = () => {
     const q = search.value.trim().toLowerCase();
     const shown = sensors.filter(s => chosen.has(s.entity_id) || !q || (s.entity_id + " " + s.name).toLowerCase().includes(q));
-    list.replaceChildren(...(shown.length ? shown.map(s => h("label", {},
-      h("input", { type: "checkbox", checked: chosen.has(s.entity_id) || null, onchange: ev => ev.target.checked ? chosen.add(s.entity_id) : chosen.delete(s.entity_id) }),
-      h("span", {}, `${s.name} `, h("span", { class: "muted" }, `${s.entity_id} · ${s.state}`)))) : [h("div", { class: "empty muted" }, "No sensors match.")]));
+    list.replaceChildren(...(shown.length ? shown.map(s => h("label", { class: "ds-row" },
+      h("span", { class: "ds-check" }, h("input", { type: "checkbox", checked: chosen.has(s.entity_id),
+        onchange: ev => ev.target.checked ? chosen.add(s.entity_id) : chosen.delete(s.entity_id) }), h("span", { class: "ds-check__box", "aria-hidden": "true" })),
+      h("span", { class: "ds-row__main" }, h("span", { class: "ds-row__title" }, s.name), h("span", { class: "ds-row__meta" }, `${s.entity_id} · ${s.state}`))))
+      : [h("p", { class: "ds-muted ds-small", style: { padding: "12px" } }, "No sensors match.")]));
   };
   search.addEventListener("input", draw);
   draw();
-  const threshold = h("input", { type: "number", min: 1, max: 90, value: cfg.threshold, inputmode: "numeric" });
-  const model = h("input", { type: "text", value: cfg.printer_model || "", placeholder: "HP Color LaserJet Pro M255" });
-  const err = h("div", { class: "err" });
-  const dlg = dialog("Toner sensors", h("div", {}, h("label", {}, "Sensors to watch (percent left)", search), list,
-    h("div", { class: "two" }, h("label", {}, "Alert below (%)", threshold), h("label", {}, "Printer model", model)), err), [
-    h("button", { onclick: () => dlg.close() }, "Cancel"),
-    h("button", { class: "primary", onclick: async () => {
-      try {
-        await api("toner", { method: "PUT", json: { entities: [...chosen], threshold: Number(threshold.value) || 15, printer_model: model.value } });
-        await api("toner/check", { method: "POST" });
-        dlg.close(); load();
-      } catch (e) { err.textContent = e.message; }
-    } }, "Save"),
-  ]);
+  const threshold = h("input", { class: "ds-input", type: "number", min: 1, max: 90, value: String(cfg.threshold), inputmode: "numeric" });
+  const model = h("input", { class: "ds-input", type: "text", value: cfg.printer_model || "", placeholder: "HP Color LaserJet Pro M255" });
+  const err = h("p", { class: "ds-field__error", role: "alert" });
+  const save = h("button", { class: "ds-btn ds-btn--primary", type: "button", onclick: async () => {
+    save.setAttribute("aria-busy", "true");
+    try {
+      await api("toner", { method: "PUT", json: { entities: [...chosen], threshold: Number(threshold.value) || 15, printer_model: model.value } });
+      await api("toner/check", { method: "POST" });
+      s.close(); load();
+    } catch (e) { err.textContent = e.message; } finally { save.removeAttribute("aria-busy"); }
+  } }, "Save");
+  const s = DS.sheet({ title: "Toner sensors", body: h("div", {},
+    h("label", { class: "ds-field" }, h("span", { class: "ds-field__label" }, "Sensors to watch (percent left)"), search), list,
+    h("div", { class: "ds-field-row" },
+      h("label", { class: "ds-field" }, h("span", { class: "ds-field__label" }, "Alert below (%)"), threshold),
+      h("label", { class: "ds-field" }, h("span", { class: "ds-field__label" }, "Printer model"), model)), err),
+    foot: h("div", { class: "ds-actions ds-actions--end" }, h("button", { class: "ds-btn", type: "button", onclick: () => s.close() }, "Cancel"), save) });
 }
 
 async function checkToner() {
@@ -366,47 +342,53 @@ async function checkToner() {
 function tonerCard(e) {
   const low = e.status === "low";
   const kind = low ? "bad" : e.status === "ok" ? "ok" : "";
-  return h("div", { class: "card" },
-    h("div", { class: "row" }, h("span", { class: "title" }, e.name || e.entity_id),
+  return h("article", { class: "ds-card" },
+    h("div", { class: "card-top" }, h("span", { class: "card-title" }, e.name || e.entity_id),
       badge(e.status === "unavailable" ? "Unavailable" : low ? "Low" : e.status === "ok" ? "OK" : "Not checked yet", kind)),
-    e.level != null && [h("div", { class: "level" + (low ? " low" : "") }, h("i", { style: `width:${e.level}%` })),
-      h("div", { class: "muted" }, `${Math.round(e.level)}%` + (e.status === "unavailable" ? " (last reading; the sensor is unavailable)" : ""))],
-    e.status === "unavailable" && e.level == null && h("div", { class: "muted" }, "The sensor is reporting unavailable. Check the printer integration in Home Assistant."),
-    h("div", { class: "muted" }, e.entity_id), low && e.alerted ? h("div", { class: "muted" }, "On the shopping list.") : null);
+    e.level != null && [h("div", { class: "level" + (low ? " low" : ""), role: "img", "aria-label": `${Math.round(e.level)}% left` }, h("i", { style: { width: `${e.level}%` } })),
+      h("div", { class: "ds-muted ds-small" }, `${Math.round(e.level)}%` + (e.status === "unavailable" ? " (last reading; the sensor is unavailable)" : ""))],
+    e.status === "unavailable" && e.level == null && h("div", { class: "ds-muted ds-small" }, "The sensor is reporting unavailable. Check the printer integration in Home Assistant."),
+    h("div", { class: "ds-muted ds-small" }, e.entity_id), low && e.alerted ? h("div", { class: "ds-muted ds-small" }, "On the shopping list.") : null);
 }
 
 function tonerView() {
   return [
-    h("div", { class: "bar" }, h("span", { class: "muted" }, "Alerts add the cartridge to the shopping list"),
-      h("span", {}, h("button", { onclick: checkToner }, "Check now"), " ", h("button", { class: "primary", onclick: pickSensors }, "Choose sensors"))),
-    S.toner.length ? S.toner.map(tonerCard) : h("div", { class: "empty muted" }, "No toner sensors chosen yet. Tap Choose sensors."),
-    h("h2", {}, "More"),
-    h("div", { class: "actions" },
-      h("a", { class: "btn", href: "api/calendar.ics", download: "home-maintenance.ics" }, "Download calendar (.ics)"),
-      h("button", { onclick: () => api("test/reminder", { method: "POST" }).then(t => toast("Sent a test reminder for " + t.name)).catch(fail) }, "Send test reminder")),
-    h("p", { class: "muted" }, "Version " + S.version),
+    h("div", { class: "bar" }, h("span", { class: "ds-muted" }, "Alerts add the cartridge to the shopping list"),
+      h("span", { class: "ds-actions" }, h("button", { class: "ds-btn", type: "button", onclick: checkToner }, "Check now"),
+        h("button", { class: "ds-btn ds-btn--primary", type: "button", onclick: pickSensors }, "Choose sensors"))),
+    S.toner.length ? h("div", { class: "ds-stack" }, S.toner.map(tonerCard)) : empty("No toner sensors chosen yet", "Tap Choose sensors."),
+    h("section", { class: "ds-section" },
+      h("h2", { class: "ds-section__title", style: { marginBottom: "var(--ds-space-3)" } }, "More"),
+      h("div", { class: "ds-actions" },
+        h("a", { class: "ds-btn", href: "api/calendar.ics", download: "home-maintenance.ics" }, icon("download"), "Download calendar (.ics)"),
+        h("button", { class: "ds-btn", type: "button", onclick: () => api("test/reminder", { method: "POST" }).then(t => toast("Sent a test reminder for " + t.name)).catch(fail) }, "Send test reminder")),
+      h("p", { class: "ds-muted ds-small ds-gap-top" }, "Version " + S.version)),
   ];
 }
 
 // ---------- shell ----------
 const TABS = [
-  ["tasks", "Tasks", () => S.tasks.filter(t => t.due).length],
-  ["appliances", "Appliances", () => S.appliances.filter(a => a.warranty_status === "expiring").length],
-  ["shutoffs", "Shutoffs", () => 0],
-  ["toner", "Toner", () => S.toner.filter(e => e.status === "low").length],
+  { id: "tasks", label: "Tasks", icon: "M9 6h11M9 12h11M9 18h11M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2", count: () => S.tasks.filter(t => t.due).length },
+  { id: "appliances", label: "Appliances", icon: "M6 3h12v18H6zM6 9h12M9 6h.01M9 12v3", count: () => S.appliances.filter(a => a.warranty_status === "expiring").length },
+  { id: "shutoffs", label: "Shutoffs", icon: "M12 3c3 4 6 7 6 11a6 6 0 0 1-12 0c0-4 3-7 6-11z", count: () => 0 },
+  { id: "toner", label: "Toner", icon: "M7 9V4h10v5M6 18H4v-7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v7h-2M7 14h10v6H7z", count: () => S.toner.filter(e => e.status === "low").length },
 ];
 const VIEWS = { tasks: tasksView, appliances: appliancesView, shutoffs: shutoffsView, toner: tonerView };
+if (!VIEWS[tab]) tab = "tasks";
+
+const bar = DS.tabbar(document.getElementById("tabs"), TABS.map(t => ({ ...t, count: 0 })), tab, id => {
+  tab = id;
+  try { localStorage.setItem("hm-tab", id); } catch { /* private mode */ }
+  render();
+});
 
 function render() {
   const banner = document.getElementById("banner");
   banner.hidden = S.phone || !S.in_home_assistant;
   banner.textContent = "No phone found, so reminders cannot be sent. Install the Home Assistant companion app, or set Notify service in this add-on's Configuration tab.";
-  document.getElementById("tabs").replaceChildren(...TABS.map(([id, label, count]) => {
-    const n = count();
-    return h("button", { role: "tab", "aria-selected": String(id === tab), onclick: () => { tab = id; try { localStorage.setItem("hm-tab", id); } catch { /* private mode */ } render(); } },
-      label, n ? h("span", { class: "count" }, `(${n})`) : null);
-  }));
-  view.replaceChildren(...VIEWS[tab]().flat());
+  bar.update(TABS.map(t => ({ ...t, count: t.count() })));
+  bar.select(tab);
+  view.replaceChildren(...VIEWS[tab]().flat().filter(Boolean));
 }
 
 load();
