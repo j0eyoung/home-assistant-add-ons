@@ -14,7 +14,7 @@ import plotly.graph_objects as go
 import streamlit as st
 from plotly.subplots import make_subplots
 
-from terminal import (ai, alerts, backtest, cache, claude_code, collector, config, data, gains, ideas, journal, pin,
+from terminal import (ai, alerts, backtest, cache, claude_code, collector, config, data, gains, ideas, journal, limits, pin,
                       predictions, profile, sentiment, sources, store, stream, watchlists)
 from terminal import indicators as ind
 from terminal.brokers import OrderRequest, connect_all
@@ -896,6 +896,15 @@ def order_ticket(symbol_input: bool = False):
                             pin.set_pin(pin_new)
                             pin_code = pin_new
                         pin.check(pin_code)
+                    if limits.on():  # the add-on's hard per-order limits (selling what you hold is never stopped)
+                        try:
+                            have = sum(float(x.get("qty") or 0) for x in brokers[pb].positions()
+                                       if str(x.get("symbol", "")).upper() == req.symbol.upper())
+                        except Exception:
+                            have = None
+                        over = limits.problem(req, unit_px, have)
+                        if over:
+                            raise ValueError(over)
                     oid = brokers[pb].submit_order(req)
                     st.success(f"Order sent. Id {oid}")
                     c_account.clear(); c_positions.clear()  # show the new balance straight away

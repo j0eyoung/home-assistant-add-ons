@@ -19,6 +19,20 @@ def _flag(name: str, default: str = "false") -> bool:
 LIVE = os.getenv("TRADING_MODE", "paper").strip().lower() == "live"
 MODE_LABEL = "LIVE" if LIVE else "PAPER"
 
+
+def _limit(name: str) -> float:
+    """A hard order limit from the add-on options; blank, 0 or anything that isn't a positive number = no limit."""
+    try:
+        v = float(os.getenv(name, "").strip() or 0)
+    except ValueError:
+        return 0.0
+    return v if v > 0 and v == v and v != float("inf") else 0.0
+
+
+# Hard per-order limits (terminal/limits.py): dollars, and shares or option contracts. 0 = no limit.
+MAX_ORDER_VALUE = _limit("MAX_ORDER_VALUE")
+MAX_ORDER_SHARES = _limit("MAX_ORDER_SHARES")
+
 # Paper and live keys are stored separately; TRADING_MODE picks which pair is used.
 _acct = "LIVE" if LIVE else "PAPER"
 ALPACA_API_KEY = os.getenv(f"ALPACA_{_acct}_API_KEY", "").strip()
