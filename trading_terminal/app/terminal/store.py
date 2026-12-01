@@ -67,12 +67,19 @@ class _Folder:
     def __init__(self, root: str):
         self.root = Path(root)
 
+    def _path(self, key: str) -> Path:
+        """The file for a key, which must stay inside the store folder (keys are built from ticker symbols)."""
+        p = (self.root / key).resolve()
+        if not p.is_relative_to(self.root.resolve()):
+            raise ValueError(f"storage key outside the store folder: {key!r}")
+        return p
+
     def get(self, key: str) -> bytes | None:
-        p = self.root / key
+        p = self._path(key)
         return p.read_bytes() if p.exists() else None
 
     def put(self, key: str, data: bytes) -> None:
-        p = self.root / key
+        p = self._path(key)
         p.parent.mkdir(parents=True, exist_ok=True)
         tmp = p.with_suffix(p.suffix + ".tmp")
         tmp.write_bytes(data)

@@ -6,6 +6,7 @@ from collections import defaultdict, deque
 import pandas as pd
 
 LONG_TERM_DAYS = 365  # US rule of thumb: held more than a year is long-term
+EPS = 1e-9  # fractional shares: what's left after float subtraction below this is nothing, not a tiny lot
 
 
 def realized(fills: pd.DataFrame) -> pd.DataFrame:
@@ -36,8 +37,10 @@ def realized(fills: pd.DataFrame) -> pd.DataFrame:
             })
             lot[0] += take if lot[0] < 0 else -take
             signed += take if signed < 0 else -take
-            if lot[0] == 0:
+            if abs(lot[0]) < EPS:
                 book.popleft()
+            if abs(signed) < EPS:
+                signed = 0
         if signed:
             book.append([signed, f.price, f.time])
     return pd.DataFrame(rows, columns=cols)

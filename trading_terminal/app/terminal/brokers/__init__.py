@@ -7,12 +7,13 @@ from .base import Broker, OrderRequest
 __all__ = ["Broker", "OrderRequest", "connect_all"]
 
 
-def connect_all() -> tuple[dict[str, Broker], dict[str, str]]:
-    """Returns (connected brokers by name, error message by name for ones that failed)."""
+def connect_all(only: set[str] | None = None) -> tuple[dict[str, Broker], dict[str, str]]:
+    """Returns (connected brokers by name, error message by name for ones that failed). `only` limits it to
+    those names (a retry of the ones that failed, leaving working connections alone)."""
     brokers: dict[str, Broker] = {}
     errors: dict[str, str] = {}
 
-    if config.ALPACA_API_KEY and config.ALPACA_SECRET_KEY:
+    if (only is None or "Alpaca" in only) and config.ALPACA_API_KEY and config.ALPACA_SECRET_KEY:
         try:
             from .alpaca_broker import AlpacaBroker
 
@@ -22,7 +23,7 @@ def connect_all() -> tuple[dict[str, Broker], dict[str, str]]:
         except Exception as e:
             errors["Alpaca"] = str(e)
 
-    if config.IBKR_ENABLED:
+    if (only is None or "Interactive Brokers" in only) and config.IBKR_ENABLED:
         try:
             from .ibkr_broker import IBKRBroker
 

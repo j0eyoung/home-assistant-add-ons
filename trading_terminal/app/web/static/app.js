@@ -4,6 +4,8 @@
   const $ = (s, el = document) => el.querySelector(s);
   const $$ = (s, el = document) => [...el.querySelectorAll(s)];
   const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  // Links from outside data (news, company websites, prediction markets): web addresses only, never script ones
+  const safeUrl = v => { const u = String(v ?? "").trim(); return /^https?:\/\//i.test(u) ? u : /^[\w.-]+\.[a-z]{2,}(\/|$)/i.test(u) ? "https://" + u : "#"; };
   const num = v => v != null && v !== "" && isFinite(v);
   const f2 = (v, d = 2) => num(v) ? Number(v).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d }).replace(/^-/, "\u2212") : "–";
   const money = (v, d = 2) => num(v) ? (v < 0 ? "\u2212$" : "$") + f2(Math.abs(v), d) : "–";
@@ -745,7 +747,7 @@
     const i = o.info || {};
     el.innerHTML = `<div class="grid g2"><div class="col">${panel("Price", `<div class="pb"><div id="mini" class="chart"></div></div>`, seg(["1D", "1M", "1Y", "5Y"], pref("des.range", "1Y"), "rg"))}
       ${i.longBusinessSummary ? panel("About", `<div class="pb about">${esc(i.longBusinessSummary)}</div>`) : ""}</div>
-      <div class="col">${panel("Key facts", facts(i) + (i.website ? `<div class="pb"><a href="${esc(i.website)}" target="_blank" rel="noopener">${esc(i.website)}</a></div>` : ""))}
+      <div class="col">${panel("Key facts", facts(i) + (i.website ? `<div class="pb"><a href="${esc(safeUrl(i.website))}" target="_blank" rel="noopener">${esc(i.website)}</a></div>` : ""))}
       ${panel("Headlines", `<div id="hl" class="news"><div class="loading">Loading</div></div>`, `<a class="btn sm" href="#/N/${esc(sym)}">All news</a>`)}</div></div>`;
     let c = null, marks = [];
     const load = async rg => { const h = await api("history", { s: sym, range: rg }); if (!ok()) return; const cfg = { t: h.t, c: h.c, intraday: h.intraday, kind: "area", color: "#2B3FB0", baseline: h.prev_close, name: sym, marks }; if (c) c.set(cfg); else c = chart(new window.TChart($("#mini"), cfg)); };
@@ -754,7 +756,7 @@
     load(pref("des.range", "1Y"));
     api("news", { s: sym, n: 6 }).then(n => ok() && ($("#hl").innerHTML = newsList(n.items))).catch(e => $("#hl") && ($("#hl").innerHTML = note(esc(e.message), "err")));
   };
-  const newsList = items => items.length ? items.map(n => `<a href="${esc(n.url)}" target="_blank" rel="noopener"><div><div class="meta"><b>${esc(n.publisher)}</b> · ${esc(n.published)}</div><div class="tt">${esc(n.title)}</div></div>${n.thumb ? `<img loading="lazy" src="${esc(n.thumb)}" alt="">` : ""}</a>`).join("") : note("No headlines.");
+  const newsList = items => items.length ? items.map(n => `<a href="${esc(safeUrl(n.url))}" target="_blank" rel="noopener"><div><div class="meta"><b>${esc(n.publisher)}</b> · ${esc(n.published)}</div><div class="tt">${esc(n.title)}</div></div>${n.thumb ? `<img loading="lazy" src="${esc(n.thumb)}" alt="">` : ""}</a>`).join("") : note("No headlines.");
 
   // Company facts in statement groups with plain labels. Yahoo gives margins, growth and ownership as fractions.
   const FR = v => pct(v * 100, 1), RX = v => f2(v, 2) + "×", INT = v => Math.round(v).toLocaleString("en-US"), DT = v => new Date(v * 1000).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
@@ -824,7 +826,7 @@
       const n = await api("news", { s: sym, n: 30, sent: sent ? 1 : "" }); if (!ok()) return;
       const sc = n.sentiment;
       const items = n.items.map((x, i) => { const s = Array.isArray(sc) ? sc[i] : sc && sc[x.title]; return { ...x, s }; });
-      el.innerHTML = panel("Headlines for " + sym, `<div class="news">${items.map(x => `<a href="${esc(x.url)}" target="_blank" rel="noopener"><div><div class="meta"><b>${esc(x.publisher)}</b> · ${esc(x.published)}${x.s != null && typeof x.s !== "object" ? ` · <span class="${sgn(+x.s)}">${/^-?[\d.]+$/.test(x.s) ? (x.s > 0 ? "+" : "") + x.s : esc(x.s)}</span>` : ""}</div><div class="tt">${esc(x.title)}</div></div>${x.thumb ? `<img loading="lazy" src="${esc(x.thumb)}" alt="">` : ""}</a>`).join("") || note("No headlines.")}</div>`,
+      el.innerHTML = panel("Headlines for " + sym, `<div class="news">${items.map(x => `<a href="${esc(safeUrl(x.url))}" target="_blank" rel="noopener"><div><div class="meta"><b>${esc(x.publisher)}</b> · ${esc(x.published)}${x.s != null && typeof x.s !== "object" ? ` · <span class="${sgn(+x.s)}">${/^-?[\d.]+$/.test(x.s) ? (x.s > 0 ? "+" : "") + x.s : esc(x.s)}</span>` : ""}</div><div class="tt">${esc(x.title)}</div></div>${x.thumb ? `<img loading="lazy" src="${esc(x.thumb)}" alt="">` : ""}</a>`).join("") || note("No headlines.")}</div>`,
         `<label class="chk"><input type="checkbox" id="sent" ${sent ? "checked" : ""}>Rate with AI</label>`) +
         (n.sentiment_pending ? note("AI is rating the headlines… this refreshes in a moment.") : "") + (n.sentiment_error ? note(esc(n.sentiment_error), "err") : "");
       $("#sent").onchange = e => { sent = e.target.checked; setPref("n.sent", sent); draw(); };
@@ -902,7 +904,7 @@
         <td class="strike">${f2(s)}</td><td>${cell(P[s], "bid")}</td><td>${cell(P[s], "ask")}</td><td>${cell(P[s], "volume", v => v.toLocaleString())}</td><td>${cell(P[s], "openInterest", v => v.toLocaleString())}</td><td>${cell(P[s], "impliedVolatility", v => f2(v * 100, 0) + "%")}</td></tr>`).join("");
       el.innerHTML = `<div class="grid">${panel("Expected move", `<div class="pb">${tiles([["Underlying", px(last)], ["Days to expiry", sm.days_to_expiry], ["ATM call IV", num(sm.atm_call_iv) ? f2(sm.atm_call_iv * 100, 1) + "%" : "–"], ["ATM put IV", num(sm.atm_put_iv) ? f2(sm.atm_put_iv * 100, 1) + "%" : "–"],
         ["Expected move", num(sm.expected_move_from_straddle) ? "±" + f2(sm.expected_move_from_straddle) : "–", num(sm.expected_move_pct) ? "±" + f2(sm.expected_move_pct) + "%" : ""], ["Put/call volume", f2(sm.put_call_volume_ratio)], ["Put/call open int.", f2(sm.put_call_open_interest_ratio)]])}</div>`,
-        `<select class="in" id="ex">${d.expiries.map(e => `<option ${e === expiry ? "selected" : ""}>${e}</option>`).join("")}</select>`)}
+        `<select class="in" id="ex">${d.expiries.map(e => `<option ${e === expiry ? "selected" : ""}>${esc(e)}</option>`).join("")}</select>`)}
         ${panel("Chain (strikes within 18% of price)", `<div class="tw tall"><table class="t compact"><thead><tr><th>Call bid</th><th>Ask</th><th>Vol</th><th>OI</th><th>IV</th><th style="text-align:center">Strike</th><th>Put bid</th><th>Ask</th><th>Vol</th><th>OI</th><th>IV</th></tr></thead><tbody>${rows}</tbody></table></div>`)}</div>`;
       $("#ex").onchange = e => { expiry = e.target.value; draw(); };
     };
@@ -919,7 +921,7 @@
       el.innerHTML = `<div class="grid">${panel("Strategy", `<form class="pb row" id="bf"><select class="in" id="b-s">${Object.entries(d.strategies).map(([k]) => `<option ${k === d.strategy ? "selected" : ""}>${esc(k)}</option>`).join("")}</select>
         ${Object.entries(d.strategies[d.strategy].params).map(([k, spec]) => `<label class="f">${esc(title(k))}<input class="in num" data-p="${esc(k)}" type="number" step="any" size="6" value="${esc(d.params[k])}"></label>`).join("")}
         <label class="f">Period<select class="in" id="b-p">${["1y", "2y", "5y", "10y", "max"].map(p => `<option ${p === d.period ? "selected" : ""}>${p}</option>`).join("")}</select></label>
-        <label class="f">Start money<input class="in num" id="b-c" type="number" value="${q.capital}"></label><button class="btn pri">Run</button></form>${d.rule ? `<div class="cap">${esc(d.rule)}</div>` : ""}`)}
+        <label class="f">Start money<input class="in num" id="b-c" type="number" value="${esc(q.capital)}"></label><button class="btn pri">Run</button></form>${d.rule ? `<div class="cap">${esc(d.rule)}</div>` : ""}`)}
         ${d.error ? note(esc(d.error), "err") : `${panel("Results", `<div class="pb">${tiles(Object.entries(st).map(([k, v]) => [title(k), /pct|return|drawdown|rate|cagr/i.test(k) ? `<span class="${sgn(v)}">${pct(v)}</span>` : /capital|value|equity|profit|final|start/i.test(k) ? money(v) : fmtCell(k, v)]))}</div>`)}
         ${panel("Equity vs buy & hold", `<div class="pb"><div id="be" class="chart"></div></div>`)}
         ${panel("Trades", table(d.trades || [], null, { nogo: true, tall: true, empty: "No trades." }))}`}</div>`;
@@ -1017,7 +1019,7 @@
     const draw = async () => {
       const d = await api("predictions", { topic, q: qtext }); if (!ok()) return;
       topic = d.topic;
-      const ev = e => `<div class="pred"><a href="${esc(e.url || "#")}" target="_blank" rel="noopener">${esc(e.title)}</a><div class="muted" style="font-size:11px">${esc(e.source || "")}${e.ends ? " · ends " + esc(String(e.ends).slice(0, 10)) : ""}</div>${(e.outcomes || []).slice(0, 5).map(([n, p], i) => `<div class="o"><span>${esc(n)}</span><div class="tr"><div class="fl ${i === 0 ? "top" : ""}" style="width:${(p * 100).toFixed(0)}%"></div></div><em>${f2(p * 100, 0)}%</em></div>`).join("")}</div>`;
+      const ev = e => `<div class="pred"><a href="${esc(safeUrl(e.url))}" target="_blank" rel="noopener">${esc(e.title)}</a><div class="muted" style="font-size:11px">${esc(e.source || "")}${e.ends ? " · ends " + esc(String(e.ends).slice(0, 10)) : ""}</div>${(e.outcomes || []).slice(0, 5).map(([n, p], i) => `<div class="o"><span>${esc(n)}</span><div class="tr"><div class="fl ${i === 0 ? "top" : ""}" style="width:${(p * 100).toFixed(0)}%"></div></div><em>${f2(p * 100, 0)}%</em></div>`).join("")}</div>`;
       el.innerHTML = `<div class="grid">${panel("Prediction markets", `<div class="pb row">${seg(d.topics, topic, "tp")}<input class="in" id="pq" placeholder="Search" size="18" value="${esc(qtext)}"></div>`)}
         ${d.blocked ? note("This network blocks the public prediction sites (the connection is cut during the secure handshake).", "note box") : ""}
         ${d.events.length ? `<div class="grid gauto">${d.events.map(ev).join("")}</div>` : (d.blocked ? "" : note("No matching markets."))}

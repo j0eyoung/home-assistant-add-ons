@@ -39,6 +39,11 @@ if os.getenv("UI", "new").lower() != "classic":
     # The fast web terminal (web/server.py). Home Assistant's ingress proxy handles the login in front of it.
     os.environ["HOST"] = "0.0.0.0"
     os.execvp(sys.executable, [sys.executable, "-m", "web.server"])
+# The classic screens ask for the same trade PIN; reset_trade_pin clears it here (the web terminal does it at start-up).
+from terminal import pin  # noqa: E402
+
+if pin.reset_if_asked():
+    print("[classic] trade PIN cleared (reset_trade_pin is on: turn it off again on the Configuration tab)", flush=True)
 os.execvp(sys.executable, [
     sys.executable, "-m", "streamlit", "run", "app.py",
     "--server.address=0.0.0.0", f"--server.port={port}", "--server.headless=true",

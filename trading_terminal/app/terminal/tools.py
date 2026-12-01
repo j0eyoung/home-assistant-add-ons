@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import math
 import re
+import threading
+import time
 
 import numpy as np
 import pandas as pd
@@ -295,13 +297,33 @@ def get_sec_filings(symbol: str, forms: str = "10-K,10-Q,8-K", limit: int = 15) 
     return _records(df, limit)
 
 
+def _sec_link(url: str) -> bool:
+    """An https link whose host is sec.gov or one of its subdomains (www., data.sec.gov ...)."""
+    from urllib.parse import urlparse
+
+    try:
+        u = urlparse(str(url or "").strip())
+        host = (u.hostname or "").lower()
+    except ValueError:
+        return False
+    return u.scheme == "https" and "@" not in u.netloc and (host == "sec.gov" or host.endswith(".sec.gov"))
+
+
 def read_sec_filing(url: str, max_chars: int = 20000, start: int = 0) -> dict:
     """Text of an SEC filing document (a link from get_sec_filings). Use `start` to page through long filings."""
-    if "sec.gov" not in url:
-        return {"error": "only sec.gov links are supported"}
+    if not _sec_link(url):
+        return {"error": "only https links on sec.gov are supported"}
     import requests
+    from urllib.parse import urljoin
 
-    r = requests.get(url, headers=sources._sec_headers(), timeout=30)
+    url = url.strip()
+    for _ in range(4):  # follow redirects by hand so every hop stays on sec.gov
+        r = requests.get(url, headers=sources._sec_headers(), timeout=30, allow_redirects=False)
+        if not r.is_redirect:
+            break
+        url = urljoin(url, r.headers.get("location", ""))
+        if not _sec_link(url):
+            return {"error": "the filing link redirects off sec.gov"}
     r.raise_for_status()
     text = re.sub(r"(?is)<(script|style).*?</\1>", " ", r.text)
     text = re.sub(r"(?s)<[^>]+>", " ", text)
@@ -494,10 +516,22 @@ def run_backtest(symbol: str, strategy: str = "RSI dip", period: str = "5y", par
 
 
 # ---------- the user's own account (read-only) ----------
+_conn: dict = {"at": 0.0, "brokers": {}, "errors": {}}
+_conn_lock = threading.Lock()
+RETRY_BROKERS = 60
+
+
 def _brokers():
+    """Broker connections, made once and reused (a new IB Gateway connection per call would reuse the same client
+    id, which IBKR refuses while the first one is open). Ones that failed are tried again after a minute."""
     from .brokers import connect_all
 
-    return connect_all()
+    with _conn_lock:
+        missing = set(_conn["errors"])
+        if not _conn["at"] or (missing and time.time() - _conn["at"] > RETRY_BROKERS):
+            b, e = connect_all(only=missing or None)
+            _conn.update(at=time.time(), brokers={**_conn["brokers"], **b}, errors=e)
+        return dict(_conn["brokers"]), dict(_conn["errors"])
 
 
 def get_portfolio() -> dict:

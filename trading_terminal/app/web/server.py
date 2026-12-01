@@ -38,7 +38,7 @@ from terminal import (alerts, backtest, cache, collector, config, data, exits, g
 from terminal import indicators as ind  # noqa: E402
 from terminal.brokers import OrderRequest, connect_all  # noqa: E402
 
-VERSION = "0.6.0"
+VERSION = "0.6.1"
 STATIC = Path(__file__).resolve().parent / "static"
 NY, LOCAL_TZ = "America/New_York", "America/Denver"
 SLOW = 1.0
@@ -180,7 +180,7 @@ def api(fn):
         try:
             result = await run_in_threadpool(fn, request.query_params, body, request.path_params)
         except Exception as e:
-            log(f"[web] {request.url.path} failed: {type(e).__name__}: {e}")
+            log(f"[web] {request.url.path} failed: {type(e).__name__}: {sources.clean_error(e)}")
             return fail(sources.clean_error(e) or type(e).__name__, 500)
         return result if isinstance(result, Response) else ok(result)
     return endpoint
@@ -204,16 +204,31 @@ def brokers() -> tuple[dict, dict]:
     with _broker_lock:
         missing = set(_brokers["errors"])
         if not _brokers["at"] or (missing and time.time() - _brokers["at"] > RETRY_BROKERS):
-            b, e = connect_all()
+            # Retry only the ones that failed: a second IB Gateway connection with the same client id is refused.
+            b, e = connect_all(only=missing or None)
             _brokers.update(at=time.time(), brokers={**_brokers["brokers"], **b}, errors=e)
         return _brokers["brokers"], _brokers["errors"]
 
 
-def broker(name: str):
+def broker(name: str, strict: bool = False):
+    """The named broker, or the first connected one. strict (order routes): a named broker that isn't connected
+    is an error, never a quiet switch to another account."""
     b, _ = brokers()
     if not b:
         raise RuntimeError("No broker connected")
+    if strict and name and name not in b:
+        raise RuntimeError(f"{name} isn't connected right now, so nothing was sent. Reconnect it and review the order again.")
     return b.get(name) or next(iter(b.values()))
+
+
+def live_session(br) -> bool:
+    """Real money on this broker: the add-on is in live mode, or the broker says its session is a live account
+    (IB Gateway logged in live while trading_mode is paper). Raises if the broker can't be asked; an order then
+    stops there."""
+    if config.LIVE:
+        return True
+    ask = getattr(br, "live_account", None)
+    return bool(ask()) if ask else False
 
 
 def account(name: str) -> dict:
@@ -792,6 +807,11 @@ def _after_text(after) -> str:
 def order_preview_api(p, b, pp):
     req, after = _order_req(b)
     name = b.get("broker")
+    br = broker(name, strict=True)
+    try:
+        live = live_session(br)
+    except Exception:
+        live = True  # can't tell: ask for the PIN (the order itself will stop if the broker is down)
     ref = b.get("ref") or (quotes([req.symbol]).get(req.symbol) or {}).get("last") if not req.is_option else b.get("ref")
     unit = req.limit_price or req.stop_price or ref
     value = req.qty * unit * (100 if req.is_option else 1) if unit else None
@@ -818,8 +838,14 @@ def order_preview_api(p, b, pp):
             pass
     if config.LIVE:
         warnings.append("LIVE account: this uses real money.")
+    elif live:
+        warnings.append(f"{br.name} is logged in to a LIVE account although the add-on is set to paper: this uses "
+                        "real money.")
+    st = pin.status()
+    if live:
+        st["required"] = True
     return {"describe": req.describe() + _after_text(after), "value": value, "warnings": warnings,
-            "mode": config.MODE_LABEL, "broker": broker(name).name, "pin": pin.status()}
+            "mode": "LIVE" if live else config.MODE_LABEL, "broker": br.name, "pin": st}
 
 
 def _risk_per_share(req: OrderRequest, unit, after) -> float | None:
@@ -838,9 +864,12 @@ def order_submit_api(p, b, pp):
     if not b.get("confirm"):
         return fail("Order not confirmed")
     req, after = _order_req(b)
-    if pin.required():
+    checked = pin.required()
+    if checked:
         pin.check(b.get("pin"))
-    br = broker(b.get("broker"))
+    br = broker(b.get("broker"), strict=True)
+    if not checked and live_session(br):  # a live IB Gateway login while the add-on is set to paper
+        pin.check(b.get("pin"))
     oid = br.submit_order(req)
     forget("acct:"); forget("pos:")
     note = ""
@@ -885,7 +914,7 @@ def prefs_api(p, b, pp):
 
 
 def order_cancel_api(p, b, pp):
-    broker(b["broker"]).cancel_order(b["id"])
+    broker(b["broker"], strict=True).cancel_order(b["id"])
     return {"ok": True}
 
 
@@ -1031,7 +1060,8 @@ def alerts_api(p, b, pp):
         alerts.add(b["symbol"], b.get("direction", "above"), float(b["price"]))
     elif b.get("action") == "remove":
         i = int(b["index"])
-        alerts.save(items[:i] + items[i + 1:])
+        if 0 <= i < len(items):  # a negative or stale index would duplicate or drop the wrong alerts
+            alerts.save(items[:i] + items[i + 1:])
     return {"alerts": alerts.load()}
 
 
