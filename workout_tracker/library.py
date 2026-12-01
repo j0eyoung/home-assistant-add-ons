@@ -1,5 +1,5 @@
 """Exercise library: merges several exercise databases into the exercise_library table,
-flags exercises that are unsafe for Joe (kidney adhesions, tight pelvic floor, weak core),
+flags exercises that the safety rules leave out (twisting, spinal loading, core pressure, impact),
 tags them by goal, and borrows pictures across sources by name.
 
 Sources
@@ -48,7 +48,7 @@ EQUIPMENT_CHOICES = [
     "bench", "pull-up bar", "cable", "machine", "barbell", "ez bar", "suspension trainer", "sliders",
     "rings", "clubbell", "macebell", "sandbag", "landmine", "plates", "cardio machine", "other",
 ]
-# Joe's home gym: rack with adjustable bench, Centr 1 cable machine, pull-up bar, bands, dumbbells,
+# Default home gym: rack with adjustable bench, Centr 1 cable machine, pull-up bar, bands, dumbbells,
 # EZ-curl bar, barbell, plates (25, 2 x 10, 2.5 lb), 15 lb kettlebell, foam roller, treadmill/Peloton/rower.
 # Barbell lifts are still filtered out by the safety rules.
 DEFAULT_EQUIPMENT = [
@@ -156,14 +156,14 @@ def _literal(v):
 
 FLAG_REASONS = {
     "heavy_lifting": "heavy barbell or competition-style lifting",
-    "high_impact": "jumping or high impact (pelvic floor)",
+    "high_impact": "jumping or high impact",
     "explosive": "explosive swings, throws or slams",
-    "twisting": "twists the torso (pulls on the kidney adhesions)",
-    "spine_loading": "weight loads the spine from above (kidney)",
-    "core_pressure": "crunch, sit-up or plank-style pressure (pelvic floor, weak core)",
-    "lower_back": "loads the lower back muscles the kidney is attached to",
+    "twisting": "twists the torso",
+    "spine_loading": "weight loads the spine from above",
+    "core_pressure": "crunch, sit-up or plank-style core pressure",
+    "lower_back": "loads the lower back muscles",
     "inverted": "upside-down position",
-    "one_sided_load": "weight on one side only (pulls on the kidney side)",
+    "one_sided_load": "weight on one side only",
     "advanced": "advanced or expert level",
 }
 
@@ -247,7 +247,7 @@ def dose_for(entry):
         return "2 x 30 s (each side if one-sided)", 2
     if "hold" in name or "isometric" in name or "isometric hold" in entry.get("details", {}).get("patterns", []):
         return "2 x 20-30 s hold", 2
-    return "2 x 10-12, light and slow. Stop if your left flank pulls.", 2
+    return "2 x 10-12, light and slow. Stop if your lower back or sides pull.", 2
 
 
 # --- Source loaders: each returns records with a common shape -------------------------------------
@@ -480,7 +480,7 @@ SCHEMA = """
         primary_muscle TEXT,
         muscles JSON,
         goal_tags JSON,
-        constraint_tags JSON,   -- safety flags; empty means safe for Joe
+        constraint_tags JSON,   -- safety flags; empty means it passes the safety rules
         safe INTEGER,
         impact_level TEXT,
         instructions JSON,
@@ -571,8 +571,8 @@ DEFAULT_GEAR_NOTES = (
     "Free weights: dumbbells 5-35 lb; barbell with six 25 lb bumper plates, about ten 2.5 lb plates and a 10 lb "
     "bumper set; EZ-curl bar; 15 lb kettlebell; bands 30, 50 and 70 lb.\n"
     "Recovery: vibration board, inversion table, Rage recovery set (foam roller, massage ball). "
-    "Joe's PT said the vibration board could help, and Joe says both it and the inversion table are fine at any "
-    "symptom level and helpful when he is tight: use the vibration board for recovery on the lowest setting in short "
+    "The user's PT said the vibration board could help, and the user finds both it and the inversion table fine at any "
+    "symptom level and helpful when tight: use the vibration board for recovery on the lowest setting in short "
     "sessions, and the inversion table for gentle decompression at a shallow angle after training."
 )
 

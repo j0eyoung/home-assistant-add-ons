@@ -1,7 +1,7 @@
 """Mind & Body: yoga poses, Baduanjin qigong and cool-down picks, as cards in the same shape as the
-exercise library (api.library_card). Written for Joe's constraints: left kidney pyeloplasty adhesions
-(no deep twists, deep backbends, compression or inversion-type loading in automatic picks) and a
-hypertonic pelvic floor (nothing that makes him grip or bear down; long slow exhales).
+exercise library (api.library_card). Written to the safety rules: no deep twists, deep backbends,
+compression or inversion-type loading in automatic picks, and nothing that makes you grip or bear down
+(long slow exhales).
 General wellness guidance, not medical advice. Pictures: Yoga Posture Dataset on Kaggle by Mrinal Tyagi, CC0."""
 import datetime
 import os
@@ -30,11 +30,11 @@ BREATH = "Breathe slowly through the nose; make each exhale longer than the inha
 
 # Why a pose is left out of automatic picks (shown as the warning on its card).
 _WHY = {
-    "twist": "Deep twist: twisting compresses the kidney area, so it stays out of your automatic picks.",
-    "backbend": "Deep backbend: arching loads the flank and kidney area, so it stays out of your automatic picks.",
-    "inversion": "Inversion or heavy shoulder and neck loading: skipped in your automatic picks while the kidney adhesions are healing.",
-    "core": "Hard core or hip-flexor clamp: it makes the pelvic floor grip, so it stays out of your automatic picks.",
-    "extreme": "Extreme stretch for the hips and pelvic floor: skipped in your automatic picks.",
+    "twist": "Deep twist: strong rotation through the trunk, so it stays out of your automatic picks.",
+    "backbend": "Deep backbend: arching loads the lower back and sides, so it stays out of your automatic picks.",
+    "inversion": "Inversion or heavy shoulder and neck loading: skipped in your automatic picks.",
+    "core": "Hard core or hip-flexor clamp: it makes you grip and brace, so it stays out of your automatic picks.",
+    "extreme": "Extreme hip stretch: skipped in your automatic picks.",
 }
 
 
@@ -89,12 +89,12 @@ YOGA = [
     P("phalakasana", "Phalakasana", "Plank pose", "strength", "intermediate",
       ["From hands and knees, step your feet back into a straight line.", "Stack shoulders over wrists, keep your belly gently engaged.",
        "Breathe steadily; do not clench your pelvic floor.", "Drop your knees to rest."],
-      "Hold on your knees or against a wall to keep it easy.", caution="Skip it on days your pelvic floor feels tight.",
+      "Hold on your knees or against a wall to keep it easy.", caution="Skip it on days you feel tight.",
       dose="15-30 sec", muscles=["core", "shoulders"]),
     P("salamba-bhujangasana", "Salamba Bhujangasana", "Sphinx pose", "gentle backbend", "beginner",
       ["Lie on your belly, forearms on the floor with elbows under shoulders.", "Lift your chest softly, keeping your hips pressed down.",
        "Keep your neck long and your lower back relaxed.", "Lower slowly."],
-      "Small lift only. Stop if your left flank feels any pinching.", caution="Keep the lift small and stop if your kidney area feels pinched.",
+      "Small lift only. Stop if your lower back or sides feel any pinching.", caution="Keep the lift small and stop if your lower back feels pinched.",
       muscles=["spine", "chest"]),
     P("vrksasana", "Vrksasana", "Tree pose", "balance", "beginner",
       ["Stand tall and shift your weight onto one foot.", "Place the other foot on your calf or inner thigh, never on the knee.",
@@ -141,15 +141,15 @@ YOGA = [
     P("trikonasana", "Utthita Trikonasana", "Triangle pose", "standing", "intermediate",
       ["Stand with feet wide, front toes forward.", "Reach long over your front leg, then rest your hand on your shin or a block.", "Keep your chest open and your top arm up.",
        "Return slowly; switch sides."],
-      "Rest your hand high on your leg. Don't twist your chest toward the ceiling.", caution="Side-bending loads the flank: keep it short, especially on your left.",
+      "Rest your hand high on your leg. Don't twist your chest toward the ceiling.", caution="Side-bending loads the flank: keep it short.",
       dose="20-30 sec each side", muscles=["hamstrings", "sides of waist"]),
     P("utthita-parsvakonasana", "Utthita Parsvakonasana", "Extended side angle", "standing", "intermediate",
       ["Step wide, bend your front knee and rest your forearm on your thigh.", "Reach your top arm over your head.", "Keep your chest open without twisting."],
-      "Keep your forearm on your thigh, not the floor.", caution="Side-bending and rotation load the flank; keep it small, especially on your left.",
+      "Keep your forearm on your thigh, not the floor.", caution="Side-bending and rotation load the flank; keep it small.",
       dose="20-30 sec each side", muscles=["legs", "sides of waist"]),
     P("parsva-virabhadrasana", "Parsva Virabhadrasana", "Reverse warrior", "standing", "intermediate",
       ["From Warrior II, flip your front palm up and reach your back arm over.", "Rest the back hand on your back leg.", "Keep your chest open."],
-      "Keep the side bend small.", caution="Side-bending loads the flank; keep it small, especially on your left.", dose="15-20 sec each side",
+      "Keep the side bend small.", caution="Side-bending loads the flank; keep it small.", dose="15-20 sec each side",
       muscles=["sides of waist", "legs"]),
     P("ardha-chandrasana", "Ardha Chandrasana", "Half moon", "balance", "intermediate",
       ["From a lunge, rest your hand on a block and lift the back leg.", "Stack your hips and open your chest.", "Reach your top arm up."],
@@ -165,11 +165,11 @@ YOGA = [
       muscles=["hips", "shoulders", "balance"]),
     P("vasisthasana", "Vasisthasana", "Side plank", "strength", "advanced",
       ["From plank, roll onto the outside of one foot and lift your top arm.", "Stack your hips and keep your body in a line.", "Lower your bottom knee to ease it."],
-      "Drop the bottom knee or lean on a wall.", caution="Side loading on the left flank: keep it short and on your knees.",
+      "Drop the bottom knee or lean on a wall.", caution="Side loading on the flank: keep it short and on your knees.",
       dose="10-20 sec each side", unsafe="core", muscles=["core", "shoulders"]),
     P("setu-bandha-sarvangasana", "Setu Bandha Sarvangasana", "Bridge pose", "gentle backbend", "beginner",
       ["Lie on your back, knees bent and feet hip-width apart.", "Press your feet down and lift your hips a few inches.", "Keep your thighs parallel, then lower slowly."],
-      "Stay low, or rest your hips on a block.", caution="Stay low (a few inches) to protect the kidney area.", dose="5 slow lifts",
+      "Stay low, or rest your hips on a block.", caution="Stay low (a few inches) to protect your lower back.", dose="5 slow lifts",
       muscles=["glutes", "hamstrings"]),
     P("upavistha-konasana", "Upavistha Konasana", "Wide-angle seated forward fold", "hips", "intermediate",
       ["Sit with your legs wide, toes pointing up.", "Sit on a folded blanket and hinge forward from your hips.", "Rest your hands in front of you."],
@@ -179,7 +179,7 @@ YOGA = [
       "Use an easy cross-legged seat; full lotus isn't needed.", caution="Use an easy cross-legged seat; skip full lotus if your knees complain.",
       dose="1-5 min", muscles=["hips"]),
 
-    # Left out of automatic picks for Joe's kidney and pelvic floor.
+    # Left out of automatic picks by the safety rules.
     P("ardha-matsyendrasana", "Ardha Matsyendrasana", "Seated spinal twist", "twist", "intermediate",
       ["Sit tall with your legs crossed or extended.", "Place a hand behind you and turn gently.", "Look over your shoulder."],
       "Turn your head only, keeping hips square.", unsafe="twist", dose="20-30 sec each side", muscles=["spine"]),
@@ -234,7 +234,7 @@ YOGA += [
       ["Sit sideways next to a wall, then swing your legs up as you lie back.", "Scoot your hips close to the wall, or a few inches away if your hamstrings are tight.",
        "Arms relaxed by your sides, palms up.", "Rest for 3-10 minutes, then bend your knees and roll to the side to come out."],
       "Put a folded blanket under your hips if you like. Stay calm and don't push into the stretch.", cool=True, dose="3-10 min",
-      caution="Skip it if your legs tingle or your kidney area feels uncomfortable lying this way.", muscles=["legs", "lower back"]),
+      caution="Skip it if your legs tingle or your back feels uncomfortable lying this way.", muscles=["legs", "lower back"]),
     P("supta-baddha-konasana", "Supta Baddha Konasana", "Reclined bound angle", "restorative", "beginner",
       ["Lie on your back with the soles of your feet together and knees falling open.", "Support each knee with a cushion or block.",
        "Rest your hands on your belly and let your hips and pelvic floor soften.", "Stay for 2-5 minutes."],
@@ -310,10 +310,10 @@ YOGA += [
       dose="20 sec", muscles=["inner thighs", "hips"]),
     P("parighasana", "Parighasana", "Gate pose", "standing", "intermediate",
       ["Kneel and extend one leg to the side.", "Reach your arm over and bend to the side."], "Side-bend loads the flank; it's a modest stretch.",
-      dose="20 sec each side", caution="Side-bending loads the flank: keep it small, especially on your left.", muscles=["sides of waist"]),
+      dose="20 sec each side", caution="Side-bending loads the flank: keep it small.", muscles=["sides of waist"]),
     P("seated-side-bend", "Parsva Sukhasana", "Seated side bend", "seated", "beginner",
       ["Sit in an easy cross-legged seat.", "Rest one hand beside your hip and reach the other arm over.", "Keep both hips on the floor; switch sides."],
-      "Keep the bend small.", dose="30 sec each side", caution="Side-bending loads the flank: keep it small, especially on your left.", muscles=["sides of waist"]),
+      "Keep the bend small.", dose="30 sec each side", caution="Side-bending loads the flank: keep it small.", muscles=["sides of waist"]),
     P("neck-rolls", "Neck stretch", "Gentle neck release", "mobility", "beginner",
       ["Sit or stand tall with your shoulders relaxed.", "Tip your right ear toward your right shoulder and hold for 3 breaths.", "Return to center and tip to the left."],
       "Keep it slow and small; no big circles.", cool=True, dose="3 breaths each side", muscles=["neck"]),
@@ -325,7 +325,7 @@ YOGA += [
       "Take it slowly; stop short of pain.", dose="30 sec", muscles=["wrists", "forearms"]),
     P("makarasana", "Makarasana", "Crocodile (belly-breathing rest)", "restorative", "beginner",
       ["Lie on your belly, forearms stacked under your forehead.", "Let your belly press softly into the floor as you inhale.", "Let it soften on the exhale."],
-      "A classic for learning to relax your pelvic floor and belly.", cool=True, dose="2-3 min", caution="Skip it if lying on your belly is uncomfortable for your kidney area.",
+      "A classic for learning to relax your pelvic floor and belly.", cool=True, dose="2-3 min", caution="Skip it if lying on your belly is uncomfortable.",
       muscles=["diaphragm", "pelvic floor"]),
 
     # Breathing: no holds, long exhales
@@ -455,7 +455,7 @@ def _yoga_card(p):
     }
 
 
-# --- Baduanjin (Eight Pieces of Brocade) qigong, adapted for the kidney and pelvic floor ---------------------
+# --- Baduanjin (Eight Pieces of Brocade) qigong, in a gentler form: no trunk twists, no bracing ---------------
 
 QIGONG = [
     ("Baduanjin 1: Two Hands Hold Up the Heavens", [
@@ -467,7 +467,7 @@ QIGONG = [
         "Step out into a shallow stance, knees only slightly bent.",
         "Cross your arms in front of your chest and extend one arm to the side as if drawing a bow.",
         "Turn your head only to look over the extending hand; keep your hips and chest facing forward.",
-        "Return to center and switch sides. 4 each side."], "Kidney-safe change: only your head turns; your hips stay square."),
+        "Return to center and switch sides. 4 each side."], "Gentler change: only your head turns; your hips stay square."),
     ("Baduanjin 3: Separate Heaven and Earth", [
         "Stand with feet shoulder-width apart.",
         "Raise one palm up overhead while the other presses down beside your hip.",
@@ -477,7 +477,7 @@ QIGONG = [
         "Stand tall with arms relaxed by your sides, palms turned back.",
         "Turn only your head slowly to look over one shoulder.",
         "Return to center and look over the other shoulder.",
-        "Breathe slowly. 5 each side."], "Kidney-safe: turn the head only. Keep your shoulders and hips facing forward."),
+        "Breathe slowly. 5 each side."], "Gentler form: turn the head only. Keep your shoulders and hips facing forward."),
     ("Baduanjin 5: Sway the Head and Shake the Tail", [
         "Stand with feet wide and knees slightly bent, hands resting on your thighs.",
         "Tip your head gently side to side and let your upper body sway softly.",
@@ -502,7 +502,7 @@ QIGONG = [
 
 
 QIGONG_CREDIT = "Baduanjin photos: Alexander Callegari, CC BY-SA 3.0 de, via Wikimedia Commons (resized)."
-# Pictures show the traditional movement; these moves are done differently here for the left kidney
+# Pictures show the traditional movement; these moves are done in a gentler form here
 _QIGONG_NOTES = {
     4: "The picture shows the traditional full turn. Your version turns the head only, hips and chest facing forward.",
     5: "The picture shows a deep side bend. Your version is a small, loose sway only.",
@@ -512,7 +512,7 @@ _QIGONG_NOTES = {
 
 
 def qigong_session(seconds_per_move=45):
-    """Spoken script for a guided Baduanjin session: a short intro, each move with its kidney-safe cue and quiet time
+    """Spoken script for a guided Baduanjin session: a short intro, each move with its gentler-form cue and quiet time
     to do it, and a breathing finish. Returns segments for tts.start_session and the matching cards."""
     cards_ = [_qigong_card(*q, n=i) for i, q in enumerate(QIGONG, 1)]
     segments = [{"text": "Welcome to your Baduanjin practice. Stand with your feet shoulder-width apart, knees soft, "
@@ -572,8 +572,8 @@ def _breathing(c):
     return [y for y in c["yoga"] if y["category"] == "breath" and y["cooldown"]]
 
 
-# Recovery equipment from Joe's gym. His PT said both can help and Joe finds them fine at any symptom level (helpful
-# when he is tight), so they are never gated on symptoms; short sessions, skipped when untoggled in Settings.
+# Recovery equipment from the home gym. The user's PT said both can help and the user finds them fine at any symptom
+# level (helpful when tight), so they are never gated on symptoms; short sessions, skipped when untoggled in Settings.
 _TOOL_WARNING = {
     "vibration plate": "Lowest setting only and short. Step off if you feel dizzy or any sharp pain.",
     "inversion table": "Shallow angle only and short. Come up slowly, and stop at any pressure in your head, dizziness or sharp pain.",
@@ -624,7 +624,7 @@ def cooldown(kidney=0, pelvic_floor=0, minutes=8, focus="strength", day=None, eq
     def by_cat(*cats):
         return [y for y in yoga if y["category"] in cats]
 
-    tools = tool_cards(equipment, "cooldown")   # fine at any symptom level; Joe finds them helpful when he is tight
+    tools = tool_cards(equipment, "cooldown")   # fine at any symptom level; helpful when tight
 
     def with_tool(cards_, prefer=None):
         # one piece of recovery equipment at the end: always on tight or recovery days, otherwise every other day
@@ -674,8 +674,8 @@ def cooldown_note(kidney=0, pelvic_floor=0, focus="strength", cards_=None):
             return f"A mix: {moves} qigong moves and {yoga} yoga poses, then breathing. It changes every day." + extra
         if moves:
             which = "all eight moves" if moves == 8 else f"{moves} of the 8 moves"
-            return f"Baduanjin qigong, {which} in kidney-safe form, then breathing. It changes every day." + extra
+            return f"Baduanjin qigong, {which} in a gentler form, then breathing. It changes every day." + extra
         return "A yoga flow for the hips and spine, then a breathing practice. It changes every day." + extra
     if focus in ("recovery", "rest"):
         return "A recovery day: restful poses and breathing. A guided meditation (Mind & Body tab) fits well too." + extra
-    return "A gentle wind-down chosen for your kidney and pelvic floor. Different poses each day. Skip it any day you like." + extra
+    return "A gentle wind-down chosen to suit your symptom scores. Different poses each day. Skip it any day you like." + extra

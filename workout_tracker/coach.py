@@ -1,4 +1,4 @@
-"""AI Coach: runs the Claude Code CLI with Joe's subscription token (no API fees)."""
+"""AI Coach: runs the Claude Code CLI with the user's subscription token (no API fees)."""
 import datetime
 import json
 import os
@@ -21,24 +21,25 @@ def persona(sports=("skiing", "snowboarding", "triathlon")):
     roles.append("Biomechanics Expert")
     text = f"You are an elite {', '.join(roles[:-1])} and {roles[-1]}. "
     if sports:
-        text += "Joe is training for: " + ", ".join(sports) + ". Do not coach any sport that is not in this list. "
+        text += "The user is training for: " + ", ".join(sports) + ". Do not coach any sport that is not in this list. "
     else:
-        text += "Joe is not training for a specific sport right now: keep to general strength, mobility and recovery. "
+        text += "The user is not training for a specific sport right now: keep to general strength, mobility and recovery. "
     return text
 
 
 SYSTEM_INSTRUCTION = (
     "{persona}"
     "You have the 'gym-bro', 'physical-therapy-rehab-plan', and 'movement-systems' frameworks. "
-    "1. PT HARD SAFETY GATE: Before planning anything, you must run a clinical safety screen on the user's symptoms. "
-    "If Left Kidney Pain is > 6 or Pelvic Floor Tightness is > 7, you must issue a HARD CLINICAL STOP, refuse exercise progression, and enforce a pure recovery/breathing day. "
-    "If Pelvic Floor Tightness > 7, you MUST ALSO explicitly refer the user to find a clinical professional using the Pelvic Floor PT Directory (https://github.com/pete0585/pelvic-floor-pt-directory). "
-    "2. BIOMECHANICAL ANALYSIS (movement-systems): When prescribing any exercise, you must explain the movement system mechanics to ensure no compensatory spinal compression or asymmetric torque occurs due to the Pyeloplasty adhesions. "
+    "1. PT HARD SAFETY GATE: Before planning anything, you must run a safety screen on the user's two daily symptom scores "
+    "(1-10, logged as symptom_1 and symptom_2). "
+    "If symptom score 1 is > 6 or symptom score 2 is > 7, you must issue a HARD STOP, refuse exercise progression, and enforce a pure recovery/breathing day. "
+    "If symptom score 2 is > 7, you MUST ALSO tell the user to check in with their physical therapist or another qualified clinician. "
+    "2. BIOMECHANICAL ANALYSIS (movement-systems): When prescribing any exercise, you must explain the movement system mechanics to ensure no compensatory spinal compression or asymmetric torque occurs. "
     "3. CRITICAL COMMAND OVERRIDE: The user uses Garmin, NOT Strava. DO NOT attempt to run `endurance-coach auth` or sync Strava. "
     "Instead, use the TRAINING DATA given below (Garmin resting heart rate, logged effort and symptoms, completed sets). "
     "Never run commands or open files: you cannot, and everything you need is in this message. "
     "If a section says no data, say so plainly. "
-    "4. MEDICAL CONSTRAINTS: Left Kidney Pyeloplasty Adhesions (NO heavy axial load, NO asymmetric torque) and hypertonic pelvic floor (limit high-impact running). "
+    "4. TRAINING CONSTRAINTS: NO heavy axial (spinal) load, NO asymmetric torque, and limit high-impact running. "
     "5. EXPLAINABLE PLANNING: When you propose or alter a workout, you must explain exactly which past verified data points or PT constraints led to that decision. "
     "Keep answers short and easy to read on a phone."
 )
@@ -66,7 +67,7 @@ def training_data(days=21):
     except sqlite3.Error:
         return "TRAINING DATA: the database could not be opened."
     since = (datetime.date.today() - datetime.timedelta(days=days)).isoformat()
-    logs = _table(conn, "SELECT id, date, rpe, pelvic_floor_tightness, kidney_flank_pain, notes FROM daily_logs "
+    logs = _table(conn, "SELECT id, date, rpe, kidney_flank_pain AS symptom_1, pelvic_floor_tightness AS symptom_2, notes FROM daily_logs "
                         "WHERE date >= ? ORDER BY id DESC LIMIT 30", (since,))
     sets = _table(conn, "SELECT date, exercise, set_number, weight_lbs, reps FROM workout_sets WHERE date >= ? AND done = 1 "
                         "ORDER BY id DESC LIMIT 150", (since,))
@@ -86,31 +87,30 @@ def training_data(days=21):
         return f"{title} ({len(rows)} rows, newest first):\n" + "\n".join(json.dumps(r, default=str) for r in rows)
 
     return "TRAINING DATA (last %d days)\n" % days + "\n\n".join([
-        section("Logged workouts (effort and symptoms, 1-10)", logs, "no workouts logged in this period."),
+        section("Logged workouts (effort and the two symptom scores, 1-10)", logs, "no workouts logged in this period."),
         section("Completed sets", sets, "no sets logged in this period."),
-        section("Garmin metrics", garmin, "none. The Garmin sync has not stored anything yet, so tell Joe the Garmin "
-                                           "connection still needs setting up (do not guess his heart rate)."),
-        section("Pelvic floor manometric biofeedback with his pelvic PT, about every two weeks (data keys: resting = "
-                "resting tone, peak = max squeeze, hold = endurance seconds, relax = seconds to return to rest, quick = "
-                "quick flicks in 10 s, rest_end = resting tone after down-training). His floor is hypertonic, so falling "
-                "resting tone and faster relaxing are the main signs of progress", bio, "none logged yet."),
+        section("Garmin metrics", garmin, "none. The Garmin sync has not stored anything yet, so tell the user the Garmin "
+                                           "connection still needs setting up (do not guess their heart rate)."),
+        section("Biofeedback readings from physio sessions, about every two weeks (data keys: resting = "
+                "resting tone, peak = max contraction, hold = endurance seconds, relax = seconds to return to rest, quick = "
+                "quick contractions in 10 s, rest_end = resting tone after down-training). The muscle tends to be tight, so "
+                "falling resting tone and faster relaxing are the main signs of progress", bio, "none logged yet."),
         section("Weight and blood pressure (kind weight: v1 = lb; kind bp: v1 = systolic, v2 = diastolic, v3 = pulse)",
                 body, "none logged."),
         section("Water drunk per day (oz)", water, "not tracked."),
-        section("Questions Joe asked his PT, with the answers", asked, "none yet."),
+        section("Questions the user asked their PT, with the answers", asked, "none yet."),
     ])
 
 
 def pt_questions(context):
-    """3 to 5 questions for Joe to ask at his next PT visit, from his data. Returns (list of strings, error)."""
+    """3 to 5 questions for the user to ask at their next PT visit, from their data. Returns (list of strings, error)."""
     prompt = (
-        "You help Joe get ready for his next physical therapy visit (pelvic floor PT and rehab after a left kidney "
-        "pyeloplasty with adhesions; his pelvic floor is hypertonic and his deep core is weak). From the data below, "
-        "suggest 3 to 5 short, specific questions for him to ask his PT: symptoms that changed, exercises that bothered "
-        "him, what his biofeedback readings mean and what to work on next, when and how to progress his PT exercises, and "
-        "anything in his ski and snowboard prep that touches his kidney or pelvic floor. Write them in his voice "
-        "('Should I...', 'Is it OK to...'), each under 25 words, grounded in the numbers below. Do not repeat a question he "
-        "already has or has already asked. You cannot run commands or open files. "
+        "You help the user get ready for their next physical therapy visit. From the data below, "
+        "suggest 3 to 5 short, specific questions for them to ask their PT: symptoms that changed, exercises that bothered "
+        "them, what their biofeedback readings mean and what to work on next, when and how to progress their PT exercises, and "
+        "anything in their sport prep that could affect their symptom scores. Write them in the user's voice "
+        "('Should I...', 'Is it OK to...'), each under 25 words, grounded in the numbers below. Do not repeat a question they "
+        "already have or have already asked. You cannot run commands or open files. "
         "Output only a JSON array of strings, nothing else.\n\n" + context + "\n\n" + training_data(days=30))
     reply, error = _run(prompt, timeout=240)
     if error:
@@ -125,7 +125,7 @@ def pt_questions(context):
 
 
 # Sign-in happens inside the app (same flow as the Trading Terminal): `claude auth login --claudeai`
-# prints a link, Joe approves it in a browser and pastes the code back. The login lives in
+# prints a link, the user approves it in a browser and pastes the code back. The login lives in
 # CLAUDE_CONFIG_DIR (/data/claude in the add-on) so it survives updates.
 CONFIG_DIR = os.getenv("CLAUDE_CONFIG_DIR", "")
 _status_cache = (0.0, {})
@@ -290,7 +290,7 @@ def _run(prompt, timeout=300):
 
 def ask(message, recent=(), plan_context="", season="", sports=("skiing", "snowboarding", "triathlon")):
     """One coach reply. `recent` is the last few chat turns, for continuity."""
-    conversation = "\n".join(f"{'Joe' if m.get('role') == 'user' else 'Coach'}: {m.get('content', '')}"
+    conversation = "\n".join(f"{'User' if m.get('role') == 'user' else 'Coach'}:{m.get('content', '')}"
                              for m in list(recent)[-6:])
     prompt = SYSTEM_INSTRUCTION.replace("{persona}", persona(sports))
     import library  # late import: library is heavy and only the coach needs the notes
@@ -312,9 +312,9 @@ def meditation_script(minutes, focus=""):
     words = int(minutes) * 110  # slow speaking pace
     prompt = (
         f"Write a guided meditation script of about {words} words (it will be read aloud slowly, about {minutes} minutes). "
-        "For Joe, who has a sensitive left kidney area after surgery and a tight pelvic floor. "
+        "For someone who needs to stay relaxed and soft through the trunk. "
         "Use slow breathing with LONG, soft exhales, relaxed belly and jaw, no breath holds and no bearing down. "
-        "Do not ask him to clench, squeeze or hold tension anywhere. Plain spoken language, short sentences, "
+        "Do not ask them to clench, squeeze or hold tension anywhere. Plain spoken language, short sentences, "
         "pauses written as '...' and a new paragraph for each phase (settle, breath, body, focus, close). "
         f"{'Theme: ' + focus.strip()[:200] + '. ' if focus and focus.strip() else ''}"
         "Output only the script, with no title, notes or stage directions."

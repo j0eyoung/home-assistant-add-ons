@@ -138,7 +138,7 @@ components:
 
 **Creative North Star: "The Physio's Program Sheet"**
 
-Workouts is the printed home exercise program a physio hands you, filled in as you go. The ground is copier-white paper; the rules, boxes and text are near-black ink; one flat clinic-teal letterhead owns the shell, top and bottom. Everything Joe writes in (weights, reps, ticks, hold buttons he has finished, notes to the coach) is ballpoint blue. The thing to do next is picked out in highlighter yellow. There is no third voice: no gradients, no shadows, no progress rings, no dark cards with a neon accent.
+Workouts is the printed home exercise program a physio hands you, filled in as you go. The ground is copier-white paper; the rules, boxes and text are near-black ink; one flat clinic-teal letterhead owns the shell, top and bottom. Everything you write in (weights, reps, ticks, hold buttons you have finished, notes to the coach) is ballpoint blue. The thing to do next is picked out in highlighter yellow. There is no third voice: no gradients, no shadows, no progress rings, no dark cards with a neon accent.
 
 It is built for one person, one-handed and sweaty between sets, sometimes at arm's length. So type is Atkinson Hyperlegible Next with tabular numerals throughout, tap targets are 44 to 48px, and numbers are large and heavy. The look is drawn, not decorated: boxes with 3px corners, 1.5px ink rules, ticks that are one ballpoint stroke, and time shown as length (a 45 s hold is a longer box than a 20 s one). Real exercise photos appear as thumbnails; figures are never drawn.
 
@@ -241,7 +241,7 @@ Timed holds are 44px buttons whose width is the hold time as a share of 120 s (m
 Cardio minutes are an SVG ruler, always drawn at one scale (45 minutes fills the line): a tick every 5 minutes, longer every 15, the warm-up's first 5 minutes in highlighter yellow and labelled, the total written at the end in ink. Beside it sits a 2.2rem 800 minutes figure.
 
 ### Paused Rows
-An exercise sitting out because it bothered Joe prints as a whole greyed row: Soft Ink name with a 1.5px strike-through, a greyscale 60% thumbnail and a note saying until when. It is never hidden.
+An exercise sitting out because it bothered you prints as a whole greyed row: Soft Ink name with a 1.5px strike-through, a greyscale 60% thumbnail and a note saying until when. It is never hidden.
 
 ### Buttons
 - **Shape:** 3px corners, 1.5px ink outline, 48px tall (44px for small), 600 weight.

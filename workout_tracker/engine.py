@@ -44,7 +44,7 @@ def accessory_slots(goals):
 
 # Muscle-group themes from the weekly plan: each strength day works a different group, and the groups rotate each week.
 THEME_SLOTS = {
-    # Core activation is where Joe's body struggles most, so every strength day has two core slots
+    # Core activation gets the most attention, so every strength day has two core slots
     "legs": [("legs", "Quads and glutes"), ("legs", "Single-leg and hip strength"), ("core", "Core activation"),
              ("core", "Core stability")],
     "back": [("upper back", "Upper back and posture"), ("upper back", "Pulling strength"), ("core", "Core activation"),
@@ -102,10 +102,10 @@ class WorkoutEngine:
                               focus=None, cardio_type=None, theme=None, season_phase=None):
         """
         Dynamically builds the next workout based on active goals
-        (skiing, snowboarding, triathlon) and current medical symptoms.
+        (skiing, snowboarding, triathlon) and the current symptom scores.
         `focus` comes from the weekly plan: "rest" and "recovery" make a recovery day, "cardio" keeps the strength part
-        to base core work. Symptoms always win: a kidney score above 5 forces a recovery day whatever the week says.
-        `cardio_type` is the week's planned cardio, used only when it is safe for today's pelvic floor score.
+        to base core work. Symptoms always win: a symptom score 1 above 5 forces a recovery day whatever the week says.
+        `cardio_type` is the week's planned cardio, used only when it is safe for today's symptom score 2.
         """
         active_goals = list(goals) if goals is not None else ["snowboarding", "triathlon"]
         self.goals = active_goals
@@ -121,9 +121,9 @@ class WorkoutEngine:
             "cardio": ""
         }
 
-        # --- MEDICAL AUTO-REGULATION ---
+        # --- SYMPTOM AUTO-REGULATION ---
         if kidney_pain > 5 or focus in ("rest", "recovery"):
-            # Flank is acting up (or the week says rest): recovery day, no twisting, lots of breathing
+            # Symptom score 1 is high (or the week says rest): recovery day, no twisting, lots of breathing
             workout_plan["strength"].append("Supported Butterfly Pose (3 mins)")
             workout_plan["strength"].append("Child's Pose (Focus on left rib expansion)")
             self._add_accessories(workout_plan, library, equipment, today, recovery=True)
@@ -147,20 +147,20 @@ class WorkoutEngine:
 
         # --- CARDIO & TRIATHLON PROGRAMMING ---
         if "triathlon" in active_goals:
-            # Decide between Swim, Bike, or Run based on Pelvic Floor
+            # Decide between Swim, Bike, or Run based on symptom score 2
             if pf_tightness >= 7:
-                # High impact (running) or seated pressure (biking) will flare the pelvic floor.
-                # Force Swimming: Zero gravity, massive cardio, relieves pelvic pressure.
+                # High impact (running) or saddle pressure (biking) can flare symptoms.
+                # Force Swimming: zero impact, plenty of cardio, no saddle.
                 auto_type = "swim"
             elif pf_tightness >= 4:
-                # Moderate tightness: Biking is okay if saddle pressure is managed, or backwards walking.
+                # Moderate score: Biking is okay if saddle pressure is managed, or backwards walking.
                 auto_type = "bike"
             else:
-                # Pelvic floor is relaxed: Safe to train running impact
+                # Score is low: Safe to train running impact
                 auto_type = "run"
         else:
             auto_type = "walk"
-        # The week's plan may ask for a different type, but only one that is safe at today's pelvic floor score
+        # The week's plan may ask for a different type, but only one that is safe at today's symptom score 2
         safe_for_pf = {"swim": True, "walk": True, "bike": pf_tightness < 7, "run": pf_tightness < 4, "row": pf_tightness < 7}
         cardio_type = cardio_type if cardio_type in safe_for_pf and safe_for_pf[cardio_type] else auto_type
         self._set_cardio(workout_plan, cardio_type, rpe, kidney_pain, last_workout, today)
@@ -217,7 +217,7 @@ class WorkoutEngine:
 if __name__ == "__main__":
     engine = WorkoutEngine()
 
-    # Simulate user logging a tight pelvic floor after a hard week
+    # Simulate user logging a high symptom score 2 after a hard week
     recent_log = {
         "pelvic_floor_tightness": 8,
         "kidney_flank_pain": 2
