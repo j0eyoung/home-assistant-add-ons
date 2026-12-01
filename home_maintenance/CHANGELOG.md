@@ -1,13 +1,5 @@
 # Changelog
 
-## 0.4.0 - Shared Look for Phone and Desktop
-
-### 🔧 Improvements
-* **Built on the shared add-on design system.** Same blue and grey, same tabs and buttons, but every add-on that adopts it now behaves the same way: forms open as a sheet from the bottom of your phone (a centred window on a computer), confirmations ask in the same place, and messages pop up above the tab bar.
-* **Tabs at the bottom on your phone.** Tasks, Appliances, Shutoffs and Toner sit in a bar at the bottom of the screen within thumb reach, with icons and a count of what needs you. On a computer they stay as a row under the title.
-* Every button and checkbox is at least finger-sized, the smallest text is larger, and the colours were checked for contrast in light and dark mode.
-* A missing required field (like the task name) now says what's missing instead of doing nothing.
-
 ## 0.3.0
 
 The phone web page.

@@ -7,19 +7,16 @@
   <meta name="color-scheme" content="dark light">
   <title>Home Maintenance</title>
   <link rel="icon" href="static/icon.png">
-  <link rel="stylesheet" href="static/ds/ds.css?v=__V__">
   <link rel="stylesheet" href="static/app.css?v=__V__">
 </head>
-<body class="ds">
-  <header class="ds-header">
-    <div class="ds-header__in"><h1 class="ds-header__title">Home Maintenance</h1></div>
+<body>
+  <header>
+    <h1>Home Maintenance</h1>
+    <nav id="tabs" role="tablist"></nav>
   </header>
-  <nav id="tabs" aria-label="Sections"></nav>
-  <main class="ds-page">
-    <div id="banner" class="ds-banner ds-banner--warn" role="status" hidden></div>
-    <div id="view" aria-live="polite"></div>
-  </main>
-  <script src="static/ds/ds.js?v=__V__"></script>
+  <div id="banner" hidden></div>
+  <main id="view" aria-live="polite"></main>
+  <div id="toast" role="status" hidden></div>
   <script src="static/app.js?v=__V__"></script>
 </body>
 </html>
