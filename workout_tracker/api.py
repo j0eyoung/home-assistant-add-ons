@@ -42,7 +42,7 @@ from engine import WorkoutEngine
 from exercises import GUIDES
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-VERSION = "0.15.0"
+VERSION = "0.15.1"
 
 app = FastAPI(title="AI Workout Tracker")
 app.mount("/static", StaticFiles(directory=os.path.join(HERE, "static")), name="static")
@@ -402,11 +402,20 @@ class Draft(BaseModel):
     checks: dict[str, bool] = {}
 
 
+def _clean_row(r):
+    """One set row as the page sends it, with only real numbers kept (a stored NaN or Infinity would stop the plan
+    and History from loading)."""
+    r = _page_row(r if isinstance(r, dict) else {})
+    return {"exercise": str(r.get("exercise") or "")[:200], "set": history._number(r.get("set"), int),
+            "weight": history._number(r.get("weight"), float), "reps": history._number(r.get("reps"), int),
+            "done": bool(r.get("done"))}
+
+
 @app.put("/api/draft")
 def save_draft(d: Draft):
     if d.date != history.local_today():
         raise HTTPException(409, "A new day has started; reload the plan.")
-    history.save_draft(DB_PATH, d.tracker, d.checks, d.date)
+    history.save_draft(DB_PATH, [_clean_row(r) for r in d.tracker], d.checks, d.date)
     return {"ok": True}
 
 
@@ -456,8 +465,18 @@ def _garmin_cardio(w, ids, day):
     return w, [a["activity_id"] for a in acts]
 
 
+# One workout or snow day is saved at a time: a phone sending its saved workout again while the first send is still
+# being saved must get "already logged", not a second copy in History
+_log_lock = threading.Lock()
+
+
 @app.post("/api/complete")
 def complete(c: Completion):
+    with _log_lock:
+        return _complete(c)
+
+
+def _complete(c):
     today = history.local_today()
     if c.date and c.date != today:
         oldest = (datetime.date.fromisoformat(today) - datetime.timedelta(days=OFFLINE_DAYS)).isoformat()
@@ -493,7 +512,7 @@ def complete(c: Completion):
                                       [_history_row(_page_row(r)) for r in mine], date=today)
     garmin_sync.mark(garmin_ids, "logged", log_id)
     if kept:
-        history.save_draft(DB_PATH, kept, {}, today)
+        history.save_draft(DB_PATH, [_clean_row(r) for r in kept], {}, today)
     prs = _records(log_id, {_page_row(r).get("exercise") for r in mine})
     _ha_refresh_soon()
     return {"ok": True, "log_id": log_id, "prs": prs}
@@ -703,7 +722,8 @@ def add_body_reading(r: Reading):
     if r.kind == "weight" and r.weight and 50 <= r.weight <= 600:
         wellness.add_reading(DB_PATH, "weight", round(r.weight, 1))
     elif r.kind == "bp" and r.systolic and r.diastolic and 60 <= r.systolic <= 260 and 30 <= r.diastolic <= 160:
-        wellness.add_reading(DB_PATH, "bp", r.systolic, r.diastolic, r.pulse)
+        pulse = r.pulse if r.pulse is not None and 20 <= r.pulse <= 250 else None
+        wellness.add_reading(DB_PATH, "bp", r.systolic, r.diastolic, pulse)
     else:
         raise HTTPException(400, "Check the numbers.")
     return body()
@@ -1202,6 +1222,11 @@ SNOW_BACK_DAYS = 14
 @app.post("/api/snowday")
 def log_snow_day(s: SnowDay):
     """A day on the slopes counts as that day's workout (legs and cardio); tomorrow's legs get a break."""
+    with _log_lock:
+        return _log_snow_day(s)
+
+
+def _log_snow_day(s):
     if s.sport not in ("skiing", "snowboarding"):
         raise HTTPException(400, "Choose skiing or snowboarding.")
     today = history.local_today()
@@ -1440,6 +1465,8 @@ class PTVisit(BaseModel):
 
 @app.post("/api/ha/ptvisit")
 def save_pt_visit(p: PTVisit):
+    if p.lat is not None and p.lon is not None and not (-90 <= p.lat <= 90 and -180 <= p.lon <= 180):
+        p.lat = p.lon = None           # not a place on the map (a stored NaN would stop Settings loading)
     if p.enabled and (p.lat is None or p.lon is None):
         raise HTTPException(400, "Find the PT office address first.")
     if p.enabled and not p.person:
@@ -1475,6 +1502,8 @@ class Who(BaseModel):
 @app.post("/api/ha/ptvisit/here")
 def pt_office_here(w: Who):
     """Uses the phone's current location as the PT office (tap it while you're there)."""
+    if not w.person.startswith("person."):
+        raise HTTPException(400, "Pick whose phone to follow.")
     loc = ha.person_location(w.person)
     if not loc:
         raise HTTPException(400, "Home Assistant doesn't have a location for that phone yet.")

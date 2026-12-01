@@ -705,7 +705,8 @@ async function completeWorkout(btn, session = 1) {
       toast("Already logged today.");
       return refreshPlan();
     }
-    if (offline(err)) return queueComplete(payload);
+    // no connection, or Home Assistant is up but the add-on isn't answering (restarting after an update)
+    if (offline(err) || [502, 503, 504].includes(err.status)) return queueComplete(payload);
     toast("Couldn't save. Check your connection and try again.");
     btn.disabled = false;
     btn.textContent = label;
@@ -742,7 +743,7 @@ async function sendOutbox() {
   const queue = store.get(OUTBOX, []);
   if (!queue.length || sending) return;
   sending = true;
-  let sent = 0;
+  let sent = 0, settled = 0;
   try {
     for (const q of queue) {
       try {
@@ -750,17 +751,22 @@ async function sendOutbox() {
         sent += 1;
         if (res.prs?.length) showTrophies(res.prs);
       } catch (err) {
-        if (offline(err)) break;                 // still no connection: try again later
+        // still no connection, or Home Assistant answering for the add-on while it restarts (502/503/504) or after the
+        // sign-in ran out (401/403): keep it and try again later
+        if (offline(err) || ![400, 409, 422].includes(err.status)) break;
         if (err.status === 400) toast("A workout kept on this phone was too old to add. Add it to History by hand.");
       }
       // sent, already logged (409) or refused (400): either way it no longer waits here
       store.set(OUTBOX, store.get(OUTBOX, []).filter((x) => !(x.date === q.date && x.session === q.session)));
+      settled += 1;
     }
   } finally { sending = false; }
   if (sent) {
-    state.history = null;
     toast(sent === 1 ? "Your workout reached History" : `${sent} workouts reached History`);
     setSaveState("Saved");
+  }
+  if (settled) {
+    state.history = null;
     refreshPlan().catch(() => {});
   }
 }
