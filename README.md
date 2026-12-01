@@ -8,7 +8,6 @@ Add this repository in Home Assistant: **Settings > Add-ons > Add-on Store > ⋮
 | [Budget](budget) | Personal budgeting with SimpleFIN bank sync and Claude AI. |
 | [Trading Terminal](trading_terminal) | Market data, research and paper/live trading through Alpaca and Interactive Brokers. |
 | [IB Gateway](ib_gateway) | Headless Interactive Brokers Gateway for the Trading Terminal. |
-| [Friend Reminder](friend_reminder) | A daily phone nudge to reach out to friends you haven't talked to in a while, with Claude-drafted openers. |
 | [Work Tracker](work_tracker) | A 24/7 work log: hours by client and case with a start/stop timer, tasks and follow-ups with Done / Snooze phone reminders, a stop-time nudge, a weekly summary and a 0.25 h timesheet CSV. |
 | [Ski Assistant](ski_assistant) | 16-day snow forecasts for Colorado resorts (ECMWF + GFS), Daily Snow, radar, powder alerts, best-day picks, leave times that beat I-70 traffic, season log. |
 | [Daily Briefing](daily_briefing) | Your day at a glance on the TV: date, weather, calendar, workout, meals, what's due, ski, money and shopping. Home Assistant sensors plus a ready-made dashboard to cast, and an optional morning summary on your phone. |
