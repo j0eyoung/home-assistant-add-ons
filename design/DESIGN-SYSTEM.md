@@ -102,15 +102,14 @@ render. Don't build HTML with `innerHTML` from data.
 5. Check at 375 px and on a desktop, light and dark; run `scripts/check_contrast.py <addon>/static/app.css`.
 6. Bump the add-on's version with a changelog line.
 
-Home Maintenance is the reference adoption (the simplest page): its look stayed the same, its own CSS shrank to what
-is particular to it, and its dialogs, toasts and tabs are the shared ones.
+House Projects is the reference: it was built on the design system from the start, so its `app.css` shows exactly
+what an add-on adds on top (its theme tokens and the few components particular to it), and its pages use the shared
+header, tab bar, sheets, lists, forms, toasts and empty states.
 
 ### Still to adopt (not done, to keep each change reviewable)
 
 | Add-on | Front end | Steps particular to it |
 |---|---|---|
-| Work Tracker | `static/`, 3.7 KB CSS | Smallest after Home Maintenance; straight swap. |
-| Friend Reminder | `static/`, 8 KB CSS | Straight swap; its swipe and contact rows stay add-on CSS on top of `.ds-row`. |
 | Daily Briefing | `static/`, TV page | Tokens only (type scale and colours); it's a TV dashboard, so no tab bar, sheets or 44 px rules to apply. |
 | Meal Planner | `static/`, 38 KB CSS, plain scripts | Keep "Recipe card": map `--paper`→`--ds-bg`, `--card`→`--ds-surface`, `--ink`→`--ds-ink`, `--tomato`→`--ds-accent`, `--herb`→`--ds-ok`, `--serif`→`--ds-font-display`, `--r`/`--tap` to the shared radius and tap tokens. Its sheet, toast and timers move to `DS.sheet` / `DS.toast` after the 0.3.x phone checks. |
 | Workout Tracker | `static/`, 36 KB CSS | Keep the "home program" letterhead; tokens first, then its tab bar onto `DS.tabbar`. |
