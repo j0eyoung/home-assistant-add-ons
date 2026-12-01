@@ -36,9 +36,19 @@ for name in ("SUPERVISOR_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN"):
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+import urllib.request  # noqa: E402
+
 import db        # noqa: E402
 
+
+def _offline(*a, **k):
+    raise OSError("the tests run offline")
+
+
+_real_urlopen = urllib.request.urlopen
+urllib.request.urlopen = _offline    # the library's downloadable sources are skipped: it builds from the two shipped files
 db.init_db()     # builds the exercise library once into the template database
+urllib.request.urlopen = _real_urlopen
 import api       # noqa: E402
 import garmin_sync  # noqa: E402
 import history   # noqa: E402
