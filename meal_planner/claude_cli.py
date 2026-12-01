@@ -18,6 +18,7 @@ _login = None
 _ANSI = re.compile(r"\x1b\[[0-9;]*m")
 _AUTH_RE = re.compile(r"\b401\b|invalid api key|please run /login|authentication_error|not logged in|"
                       r"failed to authenticate|oauth (?:token|session)[^.\n]*(?:expired|invalid|revoked)", re.I)
+_LIMIT_RE = re.compile(r"usage limit reached|you(?:'|’)ve (?:hit|reached) your (?:usage )?limit", re.I)
 
 
 def binary():
@@ -152,13 +153,22 @@ def cancel_login():
     return login_state()
 
 
+def _problem(detail):
+    """Raise a plain message for the CLI failures a cook can act on (sign-in, usage limit); return otherwise."""
+    global _status_cache
+    if _AUTH_RE.search(detail):
+        _status_cache = (time.time() - 540, {"loggedIn": False})   # re-check with `auth status` in ~1 min
+        raise RuntimeError("Claude sign-in expired or invalid. Reconnect on the Plan tab.")
+    if _LIMIT_RE.search(detail):
+        raise RuntimeError("Your Claude plan's usage limit is reached. Try again after it resets.")
+
+
 def run(prompt, model=None, image_b64=None, timeout=600):
     """One `claude -p` call. Raises RuntimeError on failure.
 
     The prompt goes on stdin (no argv length limit, and no variadic flag can swallow it). Text calls get no
     tools at all. Image calls run in a private temp folder with only the Read tool: reads inside the working
     folder need no approval, anything outside it is refused (print mode never asks), and no transcript is kept."""
-    global _status_cache
     args = [binary() or "claude", "-p", "--no-session-persistence", "--permission-mode", "dontAsk"]
     if model:
         args += ["--model", model]
@@ -180,12 +190,13 @@ def run(prompt, model=None, image_b64=None, timeout=600):
             args += ["--tools", ""]
         out = subprocess.run(args, input=prompt, capture_output=True, text=True, check=True, timeout=timeout,
                              env=_env(), cwd=workdir)
-        return out.stdout.strip()
+        text = out.stdout.strip()
+        if text and "{" not in text and "[" not in text:     # some CLI versions print the problem and exit 0
+            _problem(_ANSI.sub("", text))
+        return text
     except subprocess.CalledProcessError as e:
         detail = _ANSI.sub("", (e.stdout or "").strip() or (e.stderr or "").strip()) or f"exit code {e.returncode}"
-        if _AUTH_RE.search(detail):
-            _status_cache = (time.time() - 540, {"loggedIn": False})   # re-check with `auth status` in ~1 min
-            raise RuntimeError("Claude sign-in expired or invalid. Reconnect on the Plan tab.")
+        _problem(detail)
         raise RuntimeError(detail[:500])
     except subprocess.TimeoutExpired:
         raise RuntimeError("Claude took too long. Try again.")

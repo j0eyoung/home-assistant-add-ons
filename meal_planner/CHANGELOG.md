@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.3.2 - Home Assistant List, Camera and Claude Fixes
+
+### 🌟 Features
+* **Take a photo of a barcode.** When the live camera can't start, the scanner now says why (camera access turned off, no camera, another app using it, or Home Assistant opened over plain http) and offers **Photo of the barcode**: take a picture and the barcode is read from it. Typing the number still works too.
+
+### 🐞 Fixes
+* **The Home Assistant shopping list now stays in step.** **Send to Home Assistant** used to only add items, so things you had bought or taken off the list stayed on the list your Google speakers read out. It now ticks off what is in your cart, puts back anything you take out of the cart, removes what has left the list (and the old version of an item whose amount changed), and never adds the same item twice. Items you added by voice are left alone, and an item you removed in Home Assistant isn't sent again.
+* **A wrong to-do list name now says so.** If the to-do list set on the Configuration tab doesn't exist, Home Assistant used to accept the items without a word and nothing appeared. Now you see "Home Assistant has no to-do list called …" and where to fix it. A list that is unavailable, or a name that isn't a to-do list, gets its own message too.
+* **Claude problems in plain words.** A swap or a week plan that takes too long, an expired sign-in, a used-up Claude plan, an answer that can't be read, or an API key Claude turns down now each get a short message saying what to do, instead of raw error text.
+* **A swap always answers before the page stops waiting.** A slow swap could leave the page saying "Check your connection" while Claude was still working on it; the add-on now gives up first, with a clear message.
+* **A plan for the wrong days no longer says "Week ready".** If Claude's answer has no meals for the days you picked, the planner says so and changes nothing. A finished plan now says how many meals it planned.
+* **Screen-on in cook mode is more reliable.** Leaving cook mode while the phone was still turning the screen-on lock on could keep the screen on afterwards; that lock is now let go. The header only says "screen stays on" while it really does, and tapping Cook twice opens cook mode once.
+* **The camera turns off when scanning can't work.** If the barcode reader couldn't load, the camera stayed on behind the message until you tapped Done; it now turns off straight away. Tapping Scan twice now opens one scanner, and Escape closes it.
+* If the add-on restarts while a week is being planned, the Plan tab now says the plan stopped instead of showing an empty error.
+
 ## 0.3.1 - Shopping List Fix
 
 ### 🐞 Fixes

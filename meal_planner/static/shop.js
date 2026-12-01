@@ -124,9 +124,16 @@ function shopClick(e) {
     case "store": G.store = b.dataset.store; local.set("mp:store", G.store); drawShop(); break;
     case "due": { const s = G.sugg[+b.dataset.n]; act(() => api("grocery", "POST", { name: s.name, store: s.store }), `Added ${s.name}.`); break; }
     case "finish": finishTrip(); break;
-    case "sync": act(async () => { const r = await api("grocery/sync", "POST"); toast(r.synced ? `Sent ${r.synced} item${r.synced > 1 ? "s" : ""} to your Home Assistant list.` : "Your Home Assistant list is already up to date."); }); break;
+    case "sync": act(async () => { toast(syncText(await api("grocery/sync", "POST")), { ms: 5000 }); }); break;
     case "rebuild": act(() => api("grocery/rebuild", "POST"), "Rebuilt from the plan."); break;
   }
+}
+
+// {added, ticked, reopened, removed} -> "Home Assistant list updated: 3 added, 2 ticked off."
+function syncText(r) {
+  const bits = [[r.added, "added"], [r.ticked, "ticked off"], [r.reopened, "put back"], [r.removed, "removed"]]
+    .filter(([n]) => n).map(([n, w]) => `${n} ${w}`);
+  return bits.length ? `Home Assistant list updated: ${bits.join(", ")}.` : "Your Home Assistant list is already up to date.";
 }
 
 function tickItem(id, btn) {

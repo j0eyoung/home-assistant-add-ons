@@ -146,8 +146,8 @@ async function ensureDetector() {
   return "BarcodeDetector" in window;
 }
 
-// Pick (or take) a photo and downsize it to a ~1568px JPEG (what Claude reads best). Must be called from a tap.
-function pickPhoto() {
+// Pick (or take) a photo, drawn on a canvas at most `max` px on its long side. Must be called from a tap.
+function pickCanvas(max = 1568) {
   return new Promise(resolve => {
     const inp = document.createElement("input");
     inp.type = "file"; inp.accept = "image/*"; inp.capture = "environment"; inp.style.display = "none";
@@ -158,17 +158,32 @@ function pickPhoto() {
       const f = inp.files[0]; if (!f) return done(null);
       const img = new Image();
       img.onload = () => {
-        const k = Math.min(1, 1568 / Math.max(img.width, img.height));
+        const k = Math.min(1, max / Math.max(img.width, img.height));
         const c = document.createElement("canvas"); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
         c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
         URL.revokeObjectURL(img.src);
-        done(c.toDataURL("image/jpeg", 0.85).split(",")[1]);
+        done(c);
       };
       img.onerror = () => { URL.revokeObjectURL(img.src); toast("Couldn't read that photo. Try a JPEG."); done(null); };
       img.src = URL.createObjectURL(f);
     };
     inp.click();
   });
+}
+// A ~1568px JPEG (what Claude reads best) as base64, or null.
+async function pickPhoto() { const c = await pickCanvas(); return c ? c.toDataURL("image/jpeg", 0.85).split(",")[1] : null; }
+
+const BARCODES = ["ean_13", "ean_8", "upc_a", "upc_e", "code_128"];
+
+// Why the live camera didn't start, in words the cook can act on.
+function cameraProblem(e) {
+  if (!window.isSecureContext || !(navigator.mediaDevices && navigator.mediaDevices.getUserMedia))
+    return "The live camera only works when Home Assistant is opened over https.";
+  const n = e && e.name;
+  if (n === "NotAllowedError" || n === "SecurityError") return "Camera access is turned off. To scan live, allow the camera for the Home Assistant app in your phone's settings.";
+  if (n === "NotFoundError" || n === "OverconstrainedError") return "There's no camera to scan with on this device.";
+  if (n === "NotReadableError" || n === "AbortError") return "Another app is using the camera. Close it and try again.";
+  return "The camera didn't start.";
 }
 
 async function photoItem() {
@@ -178,14 +193,36 @@ async function photoItem() {
 }
 
 async function startScanner() {
+  if ($("#scanner")) return;                   // a double tap on Scan opens it once
   const ov = document.createElement("div"); ov.id = "scanner";
-  ov.innerHTML = `<video playsinline muted></video><div class="scan-frame" aria-hidden="true"></div><div id="sc-panel"></div>
+  ov.innerHTML = `<video playsinline muted></video><div class="scan-frame" aria-hidden="true"></div>
+    <div id="sc-panel"><div id="sc-msg"></div><div id="sc-ask"></div></div>
     <div class="scan-bar"><input id="mcode" inputmode="numeric" placeholder="Or type the barcode" aria-label="Barcode number">
     <button type="button" class="btn line" id="mok">Add</button><button type="button" class="btn primary" id="mx">Done</button></div>`;
   document.body.appendChild(ov);
-  const video = $("video", ov), panel = $("#sc-panel", ov);
+  const video = $("video", ov), panel = $("#sc-ask", ov), msg = $("#sc-msg", ov);
   let stream = null, stop = false, last = "", lastSeen = 0, inFlight = false, paused = false;
-  const close = () => { stop = true; stream && stream.getTracks().forEach(t => t.stop()); ov.remove(); render({ keepScroll: true }); };
+  const stopCamera = () => { stream && stream.getTracks().forEach(t => t.stop()); stream = null; video.srcObject = null; };
+  const onKey = e => { if (e.key === "Escape" && !sheets.length) close(); };
+  const close = () => { stop = true; stopCamera(); document.removeEventListener("keydown", onKey); ov.remove(); render({ keepScroll: true }); };
+  document.addEventListener("keydown", onKey);
+
+  // No live scanning: say why, and offer a photo of the barcode (a file picker works without camera access and on http).
+  const fallback = (text, photo = true) => {
+    if (stop) return;
+    stopCamera();
+    ov.classList.add("no-cam");
+    msg.innerHTML = `<div class="scan-card" role="status"><b>${esc(text)}</b>
+      <p>${photo ? "Take a photo of the barcode instead, or type the number below." : "Type the number under the barcode below."}</p>
+      ${photo ? `<div class="scan-row"><button type="button" class="btn primary" id="sc-photo">${icon("camera")} Photo of the barcode</button></div>` : ""}</div>`;
+    if (photo) $("#sc-photo", msg).onclick = async () => {
+      const c = await pickCanvas(2000); if (!c || stop) return;
+      if (!(await ensureDetector())) return toast("The barcode reader didn't load. Type the number instead.", { ms: 8000 });
+      let code = "";
+      try { const f = await new BarcodeDetector({ formats: BARCODES }).detect(c); code = f.length ? f[0].rawValue : ""; } catch (e) {}
+      if (code) hit(code); else toast("No barcode found in that photo. Get closer so it fills the picture, or type the number.", { ms: 7000 });
+    };
+  };
 
   // Unknown barcode: an in-overlay panel, so the photo button gets a real tap (file pickers need one).
   const askUnknown = bc => new Promise(resolve => {
@@ -230,18 +267,18 @@ async function startScanner() {
   };
   $("#mcode", ov).onkeydown = e => { if (e.key === "Enter") $("#mok", ov).click(); };   // USB/Bluetooth scanners type + Enter
 
+  let s;
   try {
-    const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
-    if (stop) { s.getTracks().forEach(t => t.stop()); return; }   // Done was tapped while the permission prompt was up
-    stream = s; video.srcObject = s; await video.play();
-  } catch (e) {
-    toast("The camera isn't available here (it needs HTTPS). Type the barcode or use a scanner.", { ms: 8000 });
-    return;
-  }
-  if (!(await ensureDetector())) return toast("The scanner didn't load. Type the barcode instead.", { ms: 8000 });
+    s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+  } catch (e) { return fallback(cameraProblem(e)); }
+  if (stop) { s.getTracks().forEach(t => t.stop()); return; }   // Done was tapped while the permission prompt was up
+  stream = s; video.srcObject = s;
+  try { await video.play(); } catch (e) {}                      // muted inline video; a failed play shows as scan errors
+  if (stop) return;
+  if (!(await ensureDetector())) return fallback("The barcode reader didn't load (it needs the internet the first time).", false);
   let det;
-  try { det = new BarcodeDetector({ formats: ["ean_13", "ean_8", "upc_a", "upc_e", "code_128"] }); }
-  catch (e) { return toast("This browser can't read barcodes. Type them instead.", { ms: 8000 }); }
+  try { det = new BarcodeDetector({ formats: BARCODES }); }
+  catch (e) { return fallback("This browser can't read barcodes.", false); }
   let errors = 0;
   while (!stop) {
     try {

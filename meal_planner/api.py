@@ -544,6 +544,7 @@ def _run_generation(start, notes):
                 items.append({"date": b["date"], "slot": b["slot"], "recipe": r})
             except Exception:
                 _gen["skipped"] += 1
+        planned = 0
         for it in items:
             people = hc[it["date"]][it["slot"]]
             if "saved_recipe" in it:
@@ -555,9 +556,12 @@ def _run_generation(start, notes):
                 rid = save_or_reuse({**it["recipe"], "origin": "claude"})
             db.run("INSERT OR REPLACE INTO plan_meals(date,slot,recipe_id,headcount,cooked) VALUES(?,?,?,?,0)",
                    (it["date"], it["slot"], rid, people))
+            planned += 1
+        if not planned:                 # e.g. a reply for the wrong dates: say so instead of "Week ready"
+            raise RuntimeError("Claude's plan had no meals for these days. Nothing was changed. Try again.")
         fix_leftovers()
         grocery.rebuild(dates[0], dates[-1])
-        _gen.update(status="done", message="Week ready, grocery list updated.")
+        _gen.update(status="done", message=f"Week ready: {planned} meals planned, grocery list updated.")
     except Exception as e:
         _gen.update(status="error", message=str(e)[:300] or type(e).__name__)
     finally:
@@ -572,7 +576,7 @@ def generate(req: GenReq):
         if _gen["status"] == "running":
             raise HTTPException(409, "A plan is already being generated. Give it a few minutes.")
         if not ai.available():
-            raise HTTPException(400, "Connect Claude first (Plan tab).")
+            raise HTTPException(400, ai.NOT_CONNECTED)
         _gen.update(status="running", message="", skipped=0, finished=None)
     threading.Thread(target=_run_generation, args=(req.start, req.notes), daemon=True).start()
     return _gen
@@ -779,14 +783,9 @@ def grocery_del(gid: int):
 
 @app.post("/api/grocery/sync")
 def grocery_sync():
-    """Push unsynced, unchecked items to the HA to-do list so Google speakers can read them."""
-    pending = db.rows("SELECT * FROM grocery WHERE checked=0 AND synced=0 ORDER BY store, aisle, name")
-    for g in pending:
-        label = grocery.STORE_LABEL.get(g["store"], "Other")
-        qty = f"{g['qty']:g} {g['unit'] or ''}".strip() if g["qty"] else ""
-        guarded(ha.add_todo, f"{g['name']}{f' ({qty})' if qty else ''} [{label}]")
-        db.run("UPDATE grocery SET synced=1 WHERE id=?", (g["id"],))
-    return {"synced": len(pending)}
+    """Bring the HA to-do list in line with the shopping list so Google speakers read the right thing:
+    adds new items, ticks off what was bought and removes what left the list ({added, ticked, reopened, removed})."""
+    return guarded(ha.sync_grocery)
 
 
 # --- Pantry + barcodes --------------------------------------------------------------------------

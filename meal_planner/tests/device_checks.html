@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Meals device checks</title>
+<!--
+  Browser checks for what only a phone has: the camera (barcode scanning and its photo fallback), keeping the
+  screen on in cook mode (Wake Lock) and the buzz (navigator.vibrate). Every device API is stubbed and the add-on's
+  server is replaced by a fake fetch, so nothing real is used and nothing leaves the page.
+
+  Run: open this file in Chrome, Edge, Firefox or Safari straight from disk, or serve the add-on folder
+       (python -m http.server 8000 --bind 127.0.0.1 --directory meal_planner) and open
+       http://127.0.0.1:8000/tests/device_checks.html
+  The page lists each check and its result; the tab title ends PASS or FAIL, and window.__results holds the details.
+-->
+<link rel="stylesheet" href="../static/app.css">
+<style>
+  #report { position: fixed; inset: 0; overflow: auto; z-index: 100; background: #fff; color: #111; font: 14px/1.5 system-ui, sans-serif; padding: 16px; }
+  #report h1 { font-size: 18px; margin: 0 0 8px; }
+  #report li { margin: 2px 0; }
+  #report .fail { color: #b00020; font-weight: 600; }
+  #report .pass { color: #1b6e20; }
+  #report pre { white-space: pre-wrap; font-size: 12px; margin: 0 0 0 16px; }
+</style>
+</head>
+<body>
+<main id="view" tabindex="-1"></main>
+<div id="timers" class="timers" aria-live="polite"></div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<nav class="tabs" aria-label="Sections"></nav>
+
+<script>
+// Keep the checks out of this browser's real storage (the planner's offline list and queue live there).
+try {
+  const mem = new Map();
+  Object.defineProperty(window, "localStorage", { configurable: true, value: {
+    getItem: k => mem.has(k) ? mem.get(k) : null, setItem: (k, v) => mem.set(k, String(v)), removeItem: k => mem.delete(k) } });
+} catch (e) {}
+// The add-on's server, faked: every request is recorded and gets a canned answer.
+window.__requests = [];
+window.fetch = async (url, init = {}) => {
+  const path = String(url).replace(/^api\//, ""), body = init.body ? JSON.parse(init.body) : null;
+  __requests.push({ path, method: init.method || "GET", body });
+  const reply = path.startsWith("pantry/scan") ? (body.barcode === "4006381333931" ? { status: "unknown", barcode: body.barcode } : { status: "added", item: { name: "Black beans", qty: 1 } })
+    : path === "pantry" ? [{ id: 1, name: "Rice", qty: 2, unit: "", category: "Pantry" }]
+    : path.startsWith("plan/cooked") ? { changed: [] } : {};
+  return new Response(JSON.stringify(reply), { status: 200, headers: { "Content-Type": "application/json" } });
+};
+</script>
+<script src="../static/core.js"></script>
+<script src="../static/cook.js"></script>
+<script src="../static/shop.js"></script>
+<script src="../static/pantry.js"></script>
+<script>
+"use strict";
+// app.js (the tab shell) is not loaded: these are the two things the tested code calls from it.
+function render() {}
+function updateBadge() {}
+ensureDetector = async () => "BarcodeDetector" in window;     // never load the polyfill from the internet here
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const until = async (fn, ms = 4000) => { for (const end = Date.now() + ms; !fn() && Date.now() < end;) await sleep(50); };
+const results = [];
+function check(cond, what) { if (!cond) throw new Error(what); }
+const toastText = () => $("#toast").innerText;
+const scanReqs = () => __requests.filter(r => r.path === "pantry/scan");
+
+// ---------------------------------------------------------------- stubs
+const vib = [];
+function stubVibrate(fn) { Object.defineProperty(navigator, "vibrate", { configurable: true, value: fn }); }
+stubVibrate(p => { vib.push(p); return true; });
+
+function barcodeCanvas() {
+  const c = document.createElement("canvas"); c.width = 640; c.height = 360;
+  const g = c.getContext("2d");
+  const paint = () => { g.fillStyle = "#fff"; g.fillRect(0, 0, 640, 360); g.fillStyle = "#000"; for (let x = 120; x < 520; x += 9) g.fillRect(x, 100, (x / 9) % 3 + 2, 160); };
+  paint(); setInterval(paint, 80);
+  return c;
+}
+const cam = { calls: [], tracks: [] };
+function stubCamera(mode) {
+  const md = mode === "none" ? undefined : {
+    getUserMedia: async constraints => {
+      cam.calls.push(constraints);
+      if (mode === "denied") throw new DOMException("Permission denied", "NotAllowedError");
+      if (mode === "nocamera") throw new DOMException("Requested device not found", "NotFoundError");
+      const s = barcodeCanvas().captureStream(15); cam.tracks.push(...s.getTracks()); return s;
+    },
+  };
+  Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: md });
+}
+const det = { n: 0, sources: [], code: "0012345678905" };
+function stubDetector(on = true) {
+  if (!on) { delete window.BarcodeDetector; return; }
+  window.BarcodeDetector = class { constructor(o) { det.formats = o && o.formats; } async detect(src) { det.n++; det.sources.push(src.tagName); return det.n > 2 && det.code ? [{ rawValue: det.code }] : []; } };
+}
+// The next <input type=file>.click() "takes" a picture instead of opening the camera app.
+let picked = null;
+const realClick = HTMLInputElement.prototype.click;
+HTMLInputElement.prototype.click = function () {
+  if (this.type !== "file") return realClick.call(this);
+  picked = { accept: this.accept, capture: this.capture };
+  const c = document.createElement("canvas"); c.width = 3000; c.height = 2000; c.getContext("2d").fillRect(0, 0, 50, 50);
+  c.toBlob(b => { const dt = new DataTransfer(); dt.items.add(new File([b], "photo.png", { type: "image/png" })); this.files = dt.files; this.dispatchEvent(new Event("change")); }, "image/png");
+};
+let hidden = false;
+Object.defineProperty(document, "hidden", { configurable: true, get: () => hidden });
+Object.defineProperty(document, "visibilityState", { configurable: true, get: () => hidden ? "hidden" : "visible" });
+const setHidden = v => { hidden = v; document.dispatchEvent(new Event("visibilitychange")); };
+const wl = { requests: 0, sentinels: [] };
+function stubWakeLock(mode) {
+  const value = mode === "none" ? undefined : {
+    request: async type => {
+      wl.requests++; wl.type = type;
+      if (mode === "refused") throw new DOMException("Not allowed", "NotAllowedError");
+      const s = new EventTarget(); s.released = false; s.type = type;
+      s.release = async () => { if (s.released) return; s.released = true; s.dispatchEvent(new Event("release")); };
+      wl.sentinels.push(s);
+      if (mode === "slow") await sleep(400);
+      return s;
+    },
+  };
+  Object.defineProperty(navigator, "wakeLock", { configurable: true, value });
+}
+const RECIPE = { name: "Chicken and spinach soup", servings: 1,
+  ingredients: [{ name: "Chicken thighs", qty: 0.5, unit: "lb" }, { name: "Spinach", qty: 2, unit: "cup" }],
+  steps: ["Brown the chicken.", "Simmer for 15 minutes.", "Stir in the spinach and serve."] };
+const cookHeader = () => $(".cook-title p").innerText;
+const closeCook = async () => { $(".cook [data-x]").click(); await sleep(50); };
+
+// ---------------------------------------------------------------- checks
+const checks = {
+  "Camera: live scan adds the item, buzzes, and the camera stops on Done": async () => {
+    stubCamera("ok"); stubDetector(); det.n = 0; vib.length = 0;
+    startScanner(); await sleep(1600);
+    check(cam.calls[0].video.facingMode.ideal === "environment", "asks for the back camera");
+    check(det.formats.includes("ean_13") && det.formats.includes("upc_a"), "reads grocery barcodes");
+    check(det.sources.every(s => s === "VIDEO"), "scans the live video");
+    check(scanReqs().pop().body.barcode === "0012345678905", "sends the barcode it saw");
+    check(toastText() === "Added Black beans.", "says what was added: " + toastText());
+    check(vib.includes(60), "buzzes on a scan");
+    check(cam.tracks.every(t => t.readyState === "live"), "camera is on while scanning");
+    $("#mx").click(); const n = det.n; await sleep(700);
+    check(cam.tracks.every(t => t.readyState === "ended"), "camera stops when the scanner closes");
+    check(!$("#scanner"), "scanner closes");
+    check(det.n === n, "scanning stops when the scanner closes");
+  },
+  "Camera: permission denied says so, offers a photo, and typing still works": async () => {
+    stubCamera("denied"); stubDetector();
+    startScanner(); await sleep(300);
+    check(/Camera access is turned off/.test($("#sc-msg").innerText), "explains the camera is blocked");
+    check($("#sc-photo"), "offers a photo of the barcode");
+    check(getComputedStyle($(".scan-frame")).display === "none", "hides the aiming frame");
+    $("#mcode").value = "0012345678905"; $("#mok").click(); await sleep(200);
+    check(scanReqs().pop().body.barcode === "0012345678905", "a typed barcode is still added");
+    $("#mx").click(); await sleep(50);
+  },
+  "Camera: a device with no camera, and a page opened over http": async () => {
+    stubCamera("nocamera"); startScanner(); await sleep(300);
+    check(/no camera/.test($("#sc-msg").innerText), "no camera: " + $("#sc-msg").innerText);
+    $("#mx").click(); await sleep(50);
+    stubCamera("none"); startScanner(); await sleep(300);
+    check(/https/.test($("#sc-msg").innerText), "http: " + $("#sc-msg").innerText);
+    check($("#sc-photo"), "http: offers a photo");
+    $("#mx").click(); await sleep(50);
+  },
+  "Camera: photo of the barcode when live scanning isn't possible": async () => {
+    stubCamera("denied"); stubDetector(); det.n = 5; det.sources.length = 0;
+    startScanner(); await sleep(300);
+    const before = scanReqs().length;
+    $("#sc-photo").click(); await until(() => scanReqs().length > before);
+    check(picked && picked.accept === "image/*" && picked.capture === "environment", "opens the camera app for a photo");
+    check(det.sources.pop() === "CANVAS", "reads the barcode from the photo");
+    check(scanReqs().pop().body.barcode === "0012345678905", "adds the barcode from the photo");
+    det.code = ""; $("#sc-photo").click(); await until(() => /No barcode/.test(toastText())); det.code = "0012345678905";
+    check(/No barcode found in that photo/.test(toastText()), "says when the photo has no barcode");
+    check(!document.querySelector("input[type=file]"), "the hidden file input is cleaned up");
+    $("#mx").click(); await sleep(50);
+  },
+  "Camera: no barcode reader in this browser": async () => {
+    stubCamera("ok"); stubDetector(false); cam.tracks.length = 0;
+    startScanner(); await sleep(500);
+    check(/barcode reader didn't load/.test($("#sc-msg").innerText), "says the reader is missing");
+    check(!$("#sc-photo"), "no photo button (it would need the reader too)");
+    check(cam.tracks.every(t => t.readyState === "ended"), "the camera is turned off again");
+    $("#mx").click(); await sleep(50);
+  },
+  "Camera: Done during the permission prompt, Escape, and a double tap": async () => {
+    let allow; const tracks = [];
+    Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: { getUserMedia: () => new Promise(r => { allow = () => { const s = barcodeCanvas().captureStream(5); tracks.push(...s.getTracks()); r(s); }; }) } });
+    startScanner(); startScanner(); await sleep(50);
+    check(document.querySelectorAll("#scanner").length === 1, "a double tap opens one scanner");
+    $("#mx").click(); allow(); await sleep(200);
+    check(tracks.every(t => t.readyState === "ended"), "a camera allowed after Done is stopped at once");
+    check(!$("#sc-msg"), "no error shown after Done");
+    stubCamera("denied"); startScanner(); await sleep(200);
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })); await sleep(50);
+    check(!$("#scanner"), "Escape closes the scanner");
+  },
+  "Unknown barcode: the naming card stacks under the camera message": async () => {
+    stubCamera("denied"); stubDetector(); startScanner(); await sleep(300);
+    $("#mcode").value = "4006381333931"; $("#mok").click(); await sleep(200);
+    check(/Nothing knows barcode 4006381333931/.test($("#sc-ask").innerText), "asks what it is");
+    check($("#sc-photo") && $("#un-photo"), "both photo buttons are there");
+    $("#un-skip").click(); await sleep(50);
+    check($("#sc-photo"), "the camera message stays after Skip");
+    $("#mx").click(); await sleep(50);
+  },
+  "Screen on: requested in cook mode, asked again after the phone wakes, let go on exit": async () => {
+    stubWakeLock("ok"); wl.requests = 0;
+    openCook(RECIPE, {}); openCook(RECIPE, {}); await sleep(50);
+    check(document.querySelectorAll(".cook").length === 1, "a double tap opens cook mode once");
+    check(wl.requests === 1 && wl.type === "screen", "asks to keep the screen on");
+    check(/screen stays on/.test(cookHeader()), "the header says so");
+    hidden = true; await wl.sentinels.at(-1).release(); setHidden(true); await sleep(50);
+    check(wl.requests === 1, "no request while hidden");
+    setHidden(false); await sleep(50);
+    check(wl.requests === 2, "asks again when the page is back");
+    check(/screen stays on/.test(cookHeader()), "the header says so again");
+    const last = wl.sentinels.at(-1);
+    await closeCook();
+    check(last.released, "the lock is let go when cook mode closes");
+    setHidden(true); setHidden(false); await sleep(50);
+    check(wl.requests === 2, "no request after cook mode closed");
+  },
+  "Screen on: browsers without it, a refused request, a late lock, a lock the phone takes back": async () => {
+    stubWakeLock("none"); openCook(RECIPE, {}); await sleep(50);
+    check($(".cook") && !/screen stays on/.test(cookHeader()), "works without the API and doesn't claim it");
+    await closeCook();
+    stubWakeLock("refused"); openCook(RECIPE, {}); await sleep(50);
+    check($(".cook") && !/screen stays on/.test(cookHeader()), "works when refused and doesn't claim it");
+    await closeCook();
+    stubWakeLock("slow"); openCook(RECIPE, {}); await sleep(20); await closeCook(); await sleep(500);
+    check(wl.sentinels.at(-1).released, "a lock that arrives after closing is let go");
+    stubWakeLock("ok"); openCook(RECIPE, {}); await sleep(50);
+    wl.sentinels.at(-1).dispatchEvent(new Event("release")); await sleep(20);
+    check(!/screen stays on/.test(cookHeader()), "stops claiming it when the phone takes it back");
+    await closeCook();
+  },
+  "Buzz: ingredient tick, timer start and timer done": async () => {
+    stubWakeLock("none"); vib.length = 0;
+    openCook(RECIPE, {}); await sleep(30);
+    $(".cook [data-have='0']").click();
+    $(".cook [data-next]").click(); $(".cook [data-next]").click(); await sleep(30);
+    $(".cook [data-timer]").click(); await sleep(30);
+    timers[0].end = Date.now() - 10; await sleep(800);
+    check(JSON.stringify(vib) === "[8,20,[400,160,400,160,400]]", "buzzes: " + JSON.stringify(vib));
+    check(/Time's up: 15 minutes/.test(toastText()), "says the timer is done");
+    timers.length = 0; drawTimers();
+    await closeCook();
+  },
+  "Buzz: shopping tick, pantry plus and minus, and the people stepper": async () => {
+    vib.length = 0;
+    S.tab = "shop"; G.items = [{ id: 7, name: "Milk", qty: 1, unit: "", store: "king_soopers", aisle: "Dairy", checked: 0 }];
+    drawShop(); $("[data-act=tick]").click(); await sleep(400);
+    check(__requests.some(r => r.path === "grocery/7/check?checked=true"), "the tick is sent");
+    S.tab = "pantry"; await renderPantry(); $("[data-act=pstep][data-d='1']").click();
+    const root = document.createElement("div"); root.innerHTML = stepper(2); document.body.appendChild(root);
+    wireStepper(root.firstElementChild, { value: 2, onChange: () => {} }); $("[data-step='1']", root).click(); root.remove();
+    check(JSON.stringify(vib) === "[12,8,8]", "buzzes: " + JSON.stringify(vib));
+    view.innerHTML = "";
+  },
+  "Buzz: phones without vibration, or one that throws, never break a tap": async () => {
+    stubVibrate(undefined); haptic(8);
+    stubVibrate(() => { throw new Error("blocked"); }); haptic([1, 2]);
+    stubVibrate(p => { vib.push(p); return true; });
+  },
+};
+
+(async () => {
+  for (const [name, fn] of Object.entries(checks)) {
+    try { await fn(); results.push({ name, ok: true }); }
+    catch (e) { results.push({ name, ok: false, error: String(e && e.message || e) }); }
+    $$("#scanner, .cook, .sheet-wrap").forEach(el => el.remove());
+  }
+  const failed = results.filter(r => !r.ok);
+  window.__results = { passed: results.length - failed.length, failed: failed.length, results };
+  document.title = `Meals device checks: ${failed.length ? "FAIL" : "PASS"} ${results.length - failed.length}/${results.length}`;
+  const rep = document.createElement("section"); rep.id = "report";
+  rep.innerHTML = `<h1>${esc(document.title)}</h1><ol>${results.map(r => `<li class="${r.ok ? "pass" : "fail"}">${r.ok ? "PASS" : "FAIL"} ${esc(r.name)}${r.ok ? "" : `<pre>${esc(r.error)}</pre>`}</li>`).join("")}</ol>`;
+  document.body.appendChild(rep);
+})();
+</script>
+</body>
+</html>

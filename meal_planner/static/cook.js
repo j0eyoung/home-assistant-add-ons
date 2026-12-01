@@ -70,26 +70,38 @@ $("#timers").addEventListener("click", e => {
 async function wakeLock() {
   try { return navigator.wakeLock ? await navigator.wakeLock.request("screen") : null; } catch (e) { return null; }
 }
+const freeLock = l => { try { const p = l && l.release(); p && p.catch && p.catch(() => {}); } catch (e) {} };
 
-async function openCook(r, ctx = {}) {
+function openCook(r, ctx = {}) {
+  if ($(".cook")) return;                      // a double tap on Cook opens it once
   flushLater();
   const ings = (r.ingredients || []).filter(i => i && i.name), steps = r.steps || [];
   const have = new Set();
   let step = ings.length ? -1 : 0;            // -1: get the ingredients out first
-  let lock = await wakeLock();
-  const relock = async () => { if (!document.hidden && ov.isConnected) lock = await wakeLock(); };
+  let lock = null;
   const ov = document.createElement("div");
   ov.className = "cook";
   ov.setAttribute("role", "dialog"); ov.setAttribute("aria-modal", "true"); ov.setAttribute("aria-label", "Cooking " + r.name);
   document.body.appendChild(ov);
   document.body.classList.add("cooking");
-  document.addEventListener("visibilitychange", relock);
+  // Keep the screen on. The phone drops the lock whenever the page is hidden, so it is asked for again on return.
+  const keepAwake = async () => {
+    if (document.hidden || !ov.isConnected) return;
+    const l = await wakeLock();
+    if (!l) return;
+    if (!ov.isConnected) return freeLock(l);   // cook mode was closed while the lock was on its way
+    if (lock && lock !== l) freeLock(lock);
+    lock = l;
+    try { l.addEventListener("release", () => { if (lock === l) { lock = null; if (!document.hidden && ov.isConnected) draw(); } }); } catch (e) {}
+    draw();
+  };
+  document.addEventListener("visibilitychange", keepAwake);
   const n = ctx.servings || r.servings || 1;
 
   const close = () => {
-    document.removeEventListener("visibilitychange", relock);
+    document.removeEventListener("visibilitychange", keepAwake);
     document.removeEventListener("keydown", keys);
-    try { lock && lock.release(); } catch (e) {}
+    const l = lock; lock = null; freeLock(l);
     ov.remove(); document.body.classList.remove("cooking");
     render({ keepScroll: true });
   };
@@ -146,4 +158,5 @@ async function openCook(r, ctx = {}) {
   };
   document.addEventListener("keydown", keys);
   draw();
+  keepAwake();
 }

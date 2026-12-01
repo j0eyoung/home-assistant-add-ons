@@ -16,3 +16,4 @@ options.json
 make_addon.ps1
 icon.png
 logo.png
+tests/

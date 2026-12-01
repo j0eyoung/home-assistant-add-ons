@@ -164,7 +164,8 @@ function pollGeneration(seq) {
       const g = await api("plan/generate");
       if (g.status === "running") return setTimeout(tick, 4000);
       P.polling = false;
-      toast(g.status === "done" ? g.message + (g.skipped ? ` ${g.skipped} meal(s) were left as they were.` : "") : "The plan didn't finish: " + g.message, { ms: 7000 });
+      toast(g.status === "done" ? g.message + (g.skipped ? ` ${g.skipped} meal(s) were left as they were.` : "")
+        : g.status === "error" ? "The plan didn't finish: " + g.message : "The plan stopped because the add-on restarted. Try again.", { ms: 7000 });
       render();
     } catch (e) { setTimeout(tick, 6000); }
   };

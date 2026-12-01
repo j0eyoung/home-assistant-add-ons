@@ -4,6 +4,7 @@ import json
 import re
 import socket
 import threading
+import time
 import urllib.parse
 import urllib.request
 
@@ -68,11 +69,37 @@ def _extract_json(text):
                 best = (end, obj)
         if best:
             return best[1]
-    raise RuntimeError("Claude did not return valid JSON: " + text[:200])
+    print(f"Claude reply that could not be read: {text[:300]!r}", flush=True)
+    raise RuntimeError("Claude's answer couldn't be read. Try again.")
+
+
+NOT_CONNECTED = ("Connect Claude first: on the Plan tab, tap the sparkle button and sign in "
+                 "(or add an Anthropic API key on the add-on's Configuration tab).")
+
+
+def _api_error(e, model):
+    """Anthropic API errors in plain words (the SDK's own text is a wall of JSON)."""
+    import anthropic
+    if isinstance(e, anthropic.APITimeoutError):
+        return "Claude took too long. Try again."
+    if isinstance(e, anthropic.APIConnectionError):
+        return "Can't reach Claude. Check that Home Assistant is online, then try again."
+    if isinstance(e, (anthropic.AuthenticationError, anthropic.PermissionDeniedError)):
+        return "Claude turned down the API key. Check the Anthropic API key on the add-on's Configuration tab."
+    if isinstance(e, anthropic.RateLimitError):
+        return "Claude is over its limit right now. Try again in a few minutes."
+    if isinstance(e, anthropic.NotFoundError):
+        return f'Claude doesn\'t know the model "{model}". Check the model on the add-on\'s Configuration tab.'
+    if isinstance(e, anthropic.APIStatusError) and e.status_code >= 500:
+        return "Claude is having trouble right now. Try again in a few minutes."
+    body = getattr(e, "body", None)
+    detail = (body.get("error") or {}).get("message") if isinstance(body, dict) else None
+    return "Claude couldn't do that: " + str(detail or e)[:200]
 
 
 def _ask(prompt, max_tokens=8000, image_b64=None, timeout=600):
-    """Claude Code CLI (subscription) first; the Anthropic API key is a fallback, also when the CLI fails."""
+    """Claude Code CLI (subscription) first; the Anthropic API key is a fallback, also when the CLI fails.
+    Every failure is a RuntimeError with a message for the cook; nothing waits longer than `timeout` seconds."""
     if not _slot.acquire(blocking=False):
         raise Busy("Claude is already working on another request. Try again in a minute.")
     try:
@@ -91,12 +118,16 @@ def _ask(prompt, max_tokens=8000, image_b64=None, timeout=600):
                 content = [{"type": "image", "source": {"type": "base64", "media_type": "image/jpeg",
                                                          "data": image_b64}},
                            {"type": "text", "text": prompt}]
-            msg = anthropic.Anthropic(api_key=opts["anthropic_api_key"]).messages.create(
-                model=opts["model"], max_tokens=max_tokens, system=SYSTEM,
-                messages=[{"role": "user", "content": content}])
+            try:
+                # no retries: a retry after a timeout would double the wait past what the page allows
+                msg = anthropic.Anthropic(api_key=opts["anthropic_api_key"], timeout=timeout, max_retries=0).messages.create(
+                    model=opts["model"], max_tokens=max_tokens, system=SYSTEM,
+                    messages=[{"role": "user", "content": content}])
+            except anthropic.APIError as e:
+                raise RuntimeError(_api_error(e, opts["model"]))
             text = "".join(b.text for b in msg.content if b.type == "text")
         if text is None:
-            raise cli_error or RuntimeError("Connect Claude on the Plan tab (or add an API key in the Configuration tab).")
+            raise cli_error or RuntimeError(NOT_CONNECTED)
         return _extract_json(text)
     finally:
         _slot.release()
@@ -160,18 +191,26 @@ def generate_week(dates, headcounts, pantry_names, avoid=(), notes="", use_soon=
     return items, bad
 
 
-def regenerate_meal(date, slot, headcount, pantry_names, current_name="", hint="", use_soon=(), prices=()):
+def regenerate_meal(date, slot, headcount, pantry_names, current_name="", hint="", use_soon=(), prices=(), timeout=270):
+    """One meal. Two tries at most, both inside `timeout` seconds, so the page (which waits 5 minutes) always gets an
+    answer instead of giving up while Claude is still working."""
+    deadline, fish = time.monotonic() + timeout, False
     for _ in range(2):
+        left = deadline - time.monotonic()
+        if left < 30:
+            break
         prompt = (
             f"Suggest ONE {slot} for {date} for {headcount} people, different from '{current_name}'. "
             f"Pantry: {json.dumps(sorted(pantry_names)[:150])}. Hint: {hint or 'none'}.\n"
             f"{_use_soon_line(list(use_soon))}{_prices_line(prices)}"
             f"Return JSON: {RECIPE_SHAPE}"
         )
-        r = _first(_ask(prompt))
+        r = _first(_ask(prompt, timeout=left))
         if r.get("name") and not violates_diet(r):
             return r
-    raise RuntimeError("Claude kept suggesting fish; try again.")
+        fish = fish or bool(r.get("name"))
+    raise RuntimeError("Claude kept suggesting fish. Try again." if fish
+                       else "Claude's answer didn't include a recipe. Try again.")
 
 
 def identify_product(image_b64):

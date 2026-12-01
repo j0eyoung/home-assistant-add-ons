@@ -473,8 +473,13 @@ body.cooking .timers { bottom: calc(96px + env(safe-area-inset-bottom)); }
 #scanner { position: fixed; inset: 0; background: #000; z-index: 50; display: flex; flex-direction: column; }
 #scanner video { flex: 1; object-fit: cover; width: 100%; min-height: 0; }
 .scan-frame { position: absolute; left: 12%; right: 12%; top: 32%; height: 22%; border: 3px solid rgb(255 251 244 / .85); border-radius: 16px; box-shadow: 0 0 0 100vmax rgb(0 0 0 / .35); pointer-events: none; }
-#sc-panel { position: absolute; left: 12px; right: 12px; top: calc(12px + env(safe-area-inset-top)); }
+#sc-panel { position: absolute; left: 12px; right: 12px; top: calc(12px + env(safe-area-inset-top)); display: flex; flex-direction: column; gap: 10px; }
+#sc-panel > div:empty { display: none; }
+#scanner.no-cam .scan-frame { display: none; }
 .scan-card { background: var(--card); color: var(--ink); border-radius: var(--r); padding: 14px; box-shadow: var(--shadow-2); }
+.scan-card b { display: block; }
+.scan-card p { color: var(--ink-2); font-size: 15px; margin-top: 4px; }
+#sc-photo { flex: 1; }
 .scan-row { display: flex; gap: 8px; margin-top: 10px; }
 .scan-row input { flex: 1; }
 .scan-row .btn.line { flex: 1; }
