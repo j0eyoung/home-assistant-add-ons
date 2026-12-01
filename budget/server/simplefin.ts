@@ -20,7 +20,9 @@ export async function claimSetupToken(setupToken: string): Promise<void> {
   if (!/^https:\/\/|^http:\/\/127\.0\.0\.1/.test(claimUrl)) throw new Error('That does not look like a SimpleFIN setup token')
   const res = await fetch(claimUrl, { method: 'POST', headers: { 'Content-Length': '0' } })
   if (!res.ok) throw new Error(`SimpleFIN claim failed (${res.status}). Setup tokens are single-use; create a new one.`)
-  secret.set(ACCESS_KEY, (await res.text()).trim())
+  const accessUrl = (await res.text()).trim()
+  if (!URL.canParse(accessUrl) || !/^https?:$/.test(new URL(accessUrl).protocol)) throw new Error("SimpleFIN didn't send back an access URL. Create a new setup token and try again.")
+  secret.set(ACCESS_KEY, accessUrl)
 }
 
 export function disconnect(): void {
@@ -31,7 +33,13 @@ export function disconnect(): void {
 function accessRequest(): { base: string; headers: Record<string, string> } {
   const raw = secret.get(ACCESS_KEY) || config.simplefinAccessUrl
   if (!raw) throw new Error('SimpleFIN is not connected yet')
-  const url = new URL(raw)
+  // URL's own error carries the input, which holds the credentials; never let it reach a log.
+  let url: URL
+  try {
+    url = new URL(raw)
+  } catch {
+    throw new Error('The saved SimpleFIN access URL is not valid. Disconnect and connect again with a new setup token.')
+  }
   const auth = Buffer.from(`${decodeURIComponent(url.username)}:${decodeURIComponent(url.password)}`).toString('base64')
   url.username = ''
   url.password = ''

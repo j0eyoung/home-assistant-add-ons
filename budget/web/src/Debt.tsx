@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { estimateMinimum, promoDeadline, simulatePayoff } from '../../shared/payoff.ts'
 import type { DebtState, Payoff, Strategy } from '../../shared/payoff.ts'
-import { addMonths, api, dollars, money, monthLabel, pref, shortDate, thisMonth } from './api.ts'
+import { addMonths, api, dollars, money, monthLabel, pref, shortDate, thisMonth, todayLocal } from './api.ts'
 import { Icon } from './Icon.tsx'
 
 type Debt = {
@@ -43,8 +43,7 @@ function dueLine(d: Debt): { text: string; tone: '' | 'over' | 'warn-text' } | n
   }
 }
 
-const today = () => new Date().toISOString().slice(0, 10)
-const promoActive = (d: Debt) => Boolean(d.promo_end && d.promo_end > today())
+const promoActive = (d: Debt) => Boolean(d.promo_end && d.promo_end > todayLocal())
 
 // Blank minimums are estimated at today's rate (the promo rate while one runs).
 const minimumFor = (d: Debt) => estimateMinimum({ ...d, apr: promoActive(d) ? (d.promo_apr ?? 0) : d.apr })

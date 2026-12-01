@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.8.4 - Right Day in the Evening, Safer Exports
+
+### 🐞 Fixes
+* **The app thought it was tomorrow every evening.** "Today" and "this month" were worked out in UTC, so from 5 pm in Colorado the app was already on the next day, and on the last evening of a month the dashboard opened on next month with nothing in it. Both now follow your own time zone.
+* **Bank files with impossible dates or amounts are skipped.** A row dated the 45th of the 13th month, or with an absurd amount, used to be saved anyway. Those rows are now counted as invalid and left out.
+* **A new manual account needs a name.** Leaving the name blank used to create an account called "undefined".
+* A category change that points at a category that doesn't exist is now refused instead of saved.
+
+### 🔧 Improvements
+* **Exported CSVs are safe to open in Excel.** A bank description, store or note that starts with `=`, `+`, `-` or `@` now gets a leading apostrophe, so Excel shows it as text instead of running it as a formula.
+* **Ask and the read-only query stop at their row limit.** A question that would return an endless list no longer fills the add-on's memory before it is cut short.
+* **Your bank connection details stay out of the log.** A broken saved SimpleFIN link, or a mistake in `addon_secrets.json`, is now reported without printing any part of the link or the keys.
+* **Only Home Assistant's own pages can make changes.** A change sent from another website open in the same browser is turned away. When the app runs on a computer outside Home Assistant, it only answers pages served from that computer.
+* The access token for Daily Briefing and scripts is checked in a way that doesn't leak how much of it was right.
+* Updated the web server's request-reading library to fix a known way to tie it up with a crafted request.
+
 ## 0.8.3 - All the History Your Bank Has
 
 ### 🐞 Fixes

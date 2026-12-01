@@ -336,7 +336,14 @@ export function runReadOnly(sql: string, maxRows = 500): unknown[] {
   if (!/^(select|with)\b/i.test(trimmed) || trimmed.includes(';')) {
     throw new Error('Only a single SELECT statement is allowed')
   }
-  return readDb.prepare(trimmed).all().slice(0, maxRows)
+  // Stop reading at maxRows, so a query that never ends (a recursive CTE without
+  // a limit) can't fill memory before the cut.
+  const rows: unknown[] = []
+  for (const row of readDb.prepare(trimmed).iterate()) {
+    if (rows.length >= maxRows) break
+    rows.push(row)
+  }
+  return rows
 }
 
 export const SCHEMA_DOC = `SQLite tables and views:
