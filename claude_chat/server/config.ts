@@ -34,6 +34,15 @@ const work = workDir()
 const appDir = path.resolve(import.meta.dirname, '..')
 const plugins = ['home-assistant-skills', 'esphome-skills'].map((p) => path.join(appDir, 'plugins', p)).filter((p) => fs.existsSync(path.join(p, '.claude-plugin', 'plugin.json')))
 
+// The add-on's version: package.json carries the same number as config.yaml.
+function appVersion(): string {
+  try {
+    return String(JSON.parse(fs.readFileSync(path.join(appDir, 'package.json'), 'utf8')).version || '')
+  } catch {
+    return ''
+  }
+}
+
 export const config = {
   onHA,
   port: Number(process.env.PORT ?? 8099),
@@ -54,7 +63,7 @@ export const config = {
   plugins: plugins.map((p) => ({ type: 'local' as const, path: p })),
   // Sample Home Assistant data for working on the page away from Home Assistant
   demo: !onHA && process.env.DEMO_HA === '1',
-  version: process.env.ADDON_VERSION ?? '0.1.0',
+  version: process.env.ADDON_VERSION || appVersion() || 'unknown',
 }
 
 // Claude Code deletes saved chats older than cleanupPeriodDays (30 by default) each

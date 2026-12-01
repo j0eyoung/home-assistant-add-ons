@@ -45,7 +45,11 @@ class IBKRBroker(Broker):
         self.loop = asyncio.new_event_loop()
         threading.Thread(target=self.loop.run_forever, daemon=True).start()
         self.ib: IB | None = None
-        self._run(self._connect())
+        try:
+            self._run(self._connect())
+        except BaseException:
+            self.loop.call_soon_threadsafe(self.loop.stop)  # don't leave a thread behind for every failed attempt
+            raise
 
     def _run(self, coro, timeout: float = 20):
         return asyncio.run_coroutine_threadsafe(coro, self.loop).result(timeout)
@@ -87,6 +91,17 @@ class IBKRBroker(Broker):
             }
 
         return self._run(go())
+
+    def live_account(self) -> bool:
+        """True unless every account this IB Gateway session manages is a paper account (IBKR paper account ids
+        start with D, e.g. DU1234567). The add-on's paper/live switch can't see which port or login the gateway
+        uses, so this is what decides whether an order here needs the trade PIN. No accounts listed counts as live."""
+        async def go():
+            await self._ensure()
+            return [str(a).strip().upper() for a in self.ib.managedAccounts()]
+
+        accounts = self._run(go())
+        return not accounts or any(not a.startswith("D") for a in accounts)
 
     def positions(self) -> list[dict]:
         async def go():

@@ -55,8 +55,12 @@ def _s3():
 
 
 def _http(url, headers=None, limit=6_000_000):
+    # A picture link can come from an imported page, so it gets the same check as recipe imports:
+    # public internet addresses only, every redirect checked too (never the Supervisor or the home network).
+    import ai
+    ai._check_url(url)
     req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0", **(headers or {})})
-    with urllib.request.urlopen(req, timeout=20) as r:
+    with urllib.request.build_opener(ai._CheckedRedirect).open(req, timeout=20) as r:
         return r.read(limit)
 
 

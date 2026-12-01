@@ -6,6 +6,7 @@ workout is logged on the right day.
 """
 import datetime
 import json
+import math
 import os
 import sqlite3
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -165,10 +166,12 @@ def save_draft(db_path, tracker_rows, checks, date=None):
 # --- Completed workouts ---------------------------------------------------------------------------
 
 def _number(value, cast):
+    """A weight or rep count as a number, or None (also for NaN and Infinity, which would stop History loading)."""
     try:
-        return cast(value) if value not in (None, "") else None
-    except (TypeError, ValueError):
+        n = cast(value) if value not in (None, "") else None
+    except (TypeError, ValueError, OverflowError):
         return None
+    return n if n is None or math.isfinite(n) else None
 
 
 def complete_workout(db_path, rpe, pelvic_floor, kidney, notes, workout, tracker_rows, date=None):

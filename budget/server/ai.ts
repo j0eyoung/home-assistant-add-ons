@@ -1,6 +1,7 @@
 import { askClaude, available } from './claude.ts'
 import { applyBuiltinRules } from './classify.ts'
 import { SCHEMA_DOC, db, meta, runReadOnly } from './db.ts'
+import { today } from './queries.ts'
 
 export const aiAvailable = available
 
@@ -122,10 +123,9 @@ ${JSON.stringify(batch.map((s, idx) => ({ i: idx, description: s.description, no
 }
 
 export async function ask(question: string): Promise<{ answer: string; sql: string; rows: unknown[] }> {
-  const today = new Date().toISOString().slice(0, 10)
   const base = `You write SQLite queries over a personal finance database.
 ${SCHEMA_DOC}
-Today is ${today}.
+Today is ${today()}.
 Reply with only JSON {"sql": "<one SELECT statement>"} that fetches what is needed to answer the question. Join categories for names. Limit to 100 rows.
 
 Question: ${question}`

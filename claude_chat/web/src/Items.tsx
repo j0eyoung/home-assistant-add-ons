@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { Item, Question } from '../../shared/types.ts'
 import { Icon } from './Icon.tsx'
 import { Markdown, highlight } from './Markdown.tsx'
@@ -209,7 +209,14 @@ export function ToolRow({ item, children, onUndo }: { item: Extract<Item, { kind
 
 export function ApprovalCard({ item, onDecide }: { item: Extract<Item, { kind: 'approval' }>; onDecide: (d: 'once' | 'always' | 'deny', reason?: string) => void }) {
   const [why, setWhy] = useState<string | null>(null)
+  const allow = useRef<HTMLButtonElement>(null)
   const isEdit = ['Edit', 'MultiEdit', 'Write', 'NotebookEdit'].includes(item.tool)
+  // Allow gets the keyboard only when nothing else has it: a card that appears while you type
+  // must never catch the Space or Enter meant for the chat box.
+  useEffect(() => {
+    const active = document.activeElement
+    if (!active || active === document.body) allow.current?.focus({ preventScroll: true })
+  }, [])
   if (item.status !== 'pending') {
     return (
       <div className={`decided ${item.status}`}>
@@ -238,7 +245,7 @@ export function ApprovalCard({ item, onDecide }: { item: Extract<Item, { kind: '
       )}
       {why === null ? (
         <div className="btns">
-          <button type="button" className="btn primary" onClick={() => onDecide('once')} autoFocus>
+          <button type="button" className="btn primary" onClick={() => onDecide('once')} ref={allow}>
             Allow
           </button>
           <button type="button" className="btn" onClick={() => onDecide('always')}>

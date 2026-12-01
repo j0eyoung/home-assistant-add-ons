@@ -20,6 +20,7 @@
 html, body { margin: 0; height: 100%; background: var(--paper); color: var(--ink); }
 body {
   font: 400 14px/1.45 var(--font); -webkit-font-smoothing: antialiased; overflow: hidden; caret-color: var(--cobalt);
+  overflow-wrap: break-word;  /* a long unbroken word (a URL in an error) wraps instead of running off a phone screen */
   display: grid; grid-template-columns: var(--rail) minmax(0, 1fr) var(--side);
   grid-template-rows: var(--top) minmax(0, 1fr); grid-template-areas: "rail top top" "rail main side";
 }
@@ -117,7 +118,7 @@ body.live #top { border-bottom: 2px solid var(--loss); }
 /* ---------- statement sheets ---------- */
 .panel { background: var(--sheet); border: 1px solid var(--rule); border-radius: var(--r-card); min-width: 0; }
 .ph { display: flex; align-items: center; gap: 10px; margin: 0 18px 8px; padding: 14px 0 10px; min-height: 50px; flex-wrap: wrap; border-bottom: 2px solid var(--ink); }
-.ph h2 { margin: 0; font-size: 16px; font-weight: 700; letter-spacing: -.005em; color: var(--ink); }
+.ph h2 { margin: 0; font-size: 16px; font-weight: 700; letter-spacing: -.005em; color: var(--ink); min-width: 0; }
 .ph .r { margin-left: auto; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .ph small { color: var(--ink-3); font-size: 13px; }
 .pb { padding: 4px 18px 18px; }
@@ -250,7 +251,7 @@ table.t { width: 100%; border-collapse: collapse; font-size: 14px; }
 /* ---------- key figures ---------- */
 .kvg { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 0 28px; }
 .kvg div { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--rule-2); }
-.kvg span { color: var(--ink-2); } .kvg b { font-weight: 600; text-align: right; }
+.kvg span { color: var(--ink-2); } .kvg b { font-weight: 600; text-align: right; min-width: 0; }
 .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 0; }
 .tile { padding: 4px 16px 10px; border-left: 1px solid var(--rule-2); min-width: 0; }
 .tile:first-child { border-left: 0; padding-left: 0; }
@@ -287,6 +288,7 @@ table.t { width: 100%; border-collapse: collapse; font-size: 14px; }
 /* ---------- news, cards, lists ---------- */
 .news a { display: flex; gap: 14px; padding: 12px 18px; border-top: 1px solid var(--rule-2); color: var(--ink); text-decoration: none; }
 .news a:first-child { border-top: 0; }
+.news a > div { min-width: 0; }
 .news a:hover { background: var(--hover); } .news a:hover .tt { color: var(--cobalt); }
 .news .meta { font-size: 12px; color: var(--ink-3); }
 .news .meta b { color: var(--ink-2); font-weight: 600; }

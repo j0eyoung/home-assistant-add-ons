@@ -14,7 +14,7 @@ import plotly.graph_objects as go
 import streamlit as st
 from plotly.subplots import make_subplots
 
-from terminal import (ai, alerts, backtest, cache, claude_code, collector, config, data, gains, ideas, journal,
+from terminal import (ai, alerts, backtest, cache, claude_code, collector, config, data, gains, ideas, journal, pin,
                       predictions, profile, sentiment, sources, store, stream, watchlists)
 from terminal import indicators as ind
 from terminal.brokers import OrderRequest, connect_all
@@ -866,9 +866,36 @@ def order_ticket(symbol_input: bool = False):
                         f"Estimated value: {value}")
             if config.LIVE:
                 st.error("This uses real money.")
+            # The same trade PIN as the web terminal: always for live orders, for paper ones when asked for. An IB
+            # Gateway logged in to a live account counts as live even when the add-on is set to paper.
+            br_live = False
+            if not config.LIVE and hasattr(brokers[pb], "live_account"):
+                try:
+                    br_live = brokers[pb].live_account()
+                except Exception:
+                    br_live = True
+                if br_live:
+                    st.error(f"{pb} is logged in to a LIVE account although the add-on is set to paper: this uses "
+                             "real money.")
+            need_pin, have_pin = pin.required() or br_live, pin.is_set()
+            pin_code = pin_new = pin_again = ""
+            if need_pin and have_pin:
+                pin_code = st.text_input("Trade PIN", type="password", max_chars=8, key="ticket_pin")
+            elif need_pin:
+                st.caption("Live orders need a trade PIN. Choose 4 to 8 digits; you'll enter it before each live order.")
+                p = st.columns(2)
+                pin_new = p[0].text_input("New PIN", type="password", max_chars=8, key="ticket_pin_new")
+                pin_again = p[1].text_input("Repeat", type="password", max_chars=8, key="ticket_pin_again")
             c = st.columns(2)
             if c[0].button("Submit order", type="primary", width="stretch"):
                 try:
+                    if need_pin:
+                        if not have_pin:
+                            if pin_new != pin_again:
+                                raise ValueError("The two PINs don't match.")
+                            pin.set_pin(pin_new)
+                            pin_code = pin_new
+                        pin.check(pin_code)
                     oid = brokers[pb].submit_order(req)
                     st.success(f"Order sent. Id {oid}")
                     c_account.clear(); c_positions.clear()  # show the new balance straight away

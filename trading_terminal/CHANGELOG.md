@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.6.1 - Safer Orders and Cleaner Errors
+
+### 🐞 Fixes
+* **The classic screens now ask for the trade PIN too.** With `ui: classic`, orders were sent without the trade PIN, even in live mode. They now ask for it exactly like the web terminal (and let you create one with your first live order), and `reset_trade_pin` works there as well.
+* **A live IB Gateway login always asks for the PIN.** If the IB Gateway the terminal connects to is logged in to a live account while the add-on is set to paper (for example `ibkr_port` set to the live port), the order review now says so in red, marks it LIVE and asks for your trade PIN.
+* **Orders never switch accounts on their own.** If the account you picked on the ticket isn't connected when you review or submit, the order now stops with a message instead of going to your other broker.
+* **API keys stay out of error messages.** A failed request to Finnhub, Financial Modeling Prep or FRED could show its key in an error on the page, in the add-on log or in an answer to the AI. Errors now hide it.
+* **The AI's filing reader only reads sec.gov.** It now accepts only secure sec.gov links, including after redirects.
+* **The AI's account tools keep one broker connection.** Asking the AI about your portfolio or orders a second time could fail for Interactive Brokers, because each question opened a new connection. A failed connection attempt also no longer leaves a background task running.
+* **Realized gains with fractional shares.** Selling fractional shares could leave a tiny leftover lot that later showed up as an extra closed trade with almost no profit, throwing off the trade count and win rate.
+* Removing a price alert can no longer remove or duplicate the wrong alert.
+* Collected data in a folder (`store_type: folder`) can only be read from and written to inside that folder.
+
+### 🔧 Improvements
+* Long words and links in messages, key figures, panel titles and headlines now wrap on a phone instead of running off the screen.
+* Links from news and company data open only as web addresses.
+
 ## 0.6.0 - A New Look: Your Desk as an Annual Report
 
 ### 🌟 Features

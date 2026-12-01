@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import datetime as dt
+import os
+import re
 from functools import lru_cache
 
 import pandas as pd
@@ -10,20 +12,32 @@ import requests
 from . import config
 
 TIMEOUT = 20
+# Key-carrying query parameters in a request URL (Finnhub token=, FMP apikey=, FRED api_key=)
+_KEY_PARAM = re.compile(r"(?i)\b(token|apikey|api_key|access_key|secret_key)=[^&\s'\"]+")
 
 
-def clean_error(e: Exception) -> str:
+def _secrets() -> list[str]:
+    keys = [config.FINNHUB_API_KEY, config.FMP_API_KEY, config.FRED_API_KEY, config.GEMINI_API_KEY,
+            config.ALPACA_API_KEY, config.ALPACA_SECRET_KEY,
+            *(os.getenv(k, "").strip() for k in ("ANTHROPIC_API_KEY", "S3_ACCESS_KEY", "S3_SECRET_KEY"))]
+    return [k for k in keys if len(k) >= 8]
+
+
+def clean_error(e: Exception | str) -> str:
     """Error text with API keys removed (request errors include the full URL)."""
     msg = str(e)
-    for key in (config.FINNHUB_API_KEY, config.FMP_API_KEY, config.FRED_API_KEY):
-        if key:
-            msg = msg.replace(key, "***")
-    return msg
+    for key in _secrets():
+        msg = msg.replace(key, "***")
+    return _KEY_PARAM.sub(r"\1=***", msg)
 
 
 def _get(url: str, **kw) -> requests.Response:
-    r = requests.get(url, timeout=TIMEOUT, **kw)
-    r.raise_for_status()
+    """GET that raises with the key-free error text, so a key in the URL never reaches a log, the page or the AI."""
+    try:
+        r = requests.get(url, timeout=TIMEOUT, **kw)
+        r.raise_for_status()
+    except requests.RequestException as e:
+        raise RuntimeError(clean_error(e)) from None
     return r
 
 

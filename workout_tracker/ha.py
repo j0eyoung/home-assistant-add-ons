@@ -5,6 +5,7 @@ homeassistant_api: true), so there is nothing to set up except picking your phon
 import json
 import math
 import os
+import re
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -46,8 +47,18 @@ def notify_services():
     return []
 
 
+_ENTITY_ID = re.compile(r"^[a-z0-9_]+\.[a-z0-9_]+$")
+
+
+def valid_entity_id(entity_id):
+    """A Home Assistant entity id like sensor.withings_weight (nothing else goes into a Home Assistant address)."""
+    return bool(_ENTITY_ID.match(str(entity_id or "")))
+
+
 def entity(entity_id):
     """One entity's state as {"state", "attributes"}, or None."""
+    if not valid_entity_id(entity_id):
+        return None
     try:
         return _call("GET", f"{CORE}/states/{entity_id}")
     except Exception:
@@ -64,6 +75,9 @@ def _states(domain):
 def history(entity_ids, start_iso):
     """{entity_id: [(timestamp, state)]} for changes since start (the state already set at start is left out,
     so a reading isn't copied again each time this is asked)."""
+    entity_ids = [e for e in entity_ids if valid_entity_id(e)]
+    if not entity_ids:
+        return {}
     url = (f"{CORE}/history/period/{urllib.parse.quote(start_iso)}?filter_entity_id={','.join(entity_ids)}"
            "&minimal_response&no_attributes&skip_initial_state")
     out = {}

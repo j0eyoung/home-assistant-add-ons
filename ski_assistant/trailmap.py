@@ -46,9 +46,9 @@ def geometry(r):
     hit = _mem.get(r["id"])
     if hit and time.time() - hit[0] < 3600:
         return hit[1]
-    g = _read(os.path.join(BUNDLED, f"{r['id']}.json"))
+    safe = re.sub(r"[^\w-]", "_", str(r["id"]))  # a file name, never a path
+    g = _read(os.path.join(BUNDLED, f"{safe}.json"))
     if not g:
-        safe = re.sub(r"[^\w-]", "_", r["id"])
         path = os.path.join(CACHE, f"{safe}.json")
         cached = _read(path)
         if cached and time.time() - cached.get("saved", 0) < CACHE_DAYS * 86400:

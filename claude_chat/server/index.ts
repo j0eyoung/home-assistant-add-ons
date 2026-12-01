@@ -10,6 +10,7 @@ import { Hub } from './hub.ts'
 import * as auth from './auth.ts'
 import * as ha from './ha.ts'
 import { getSettings, updateSettings } from './settings.ts'
+import { fromIngress } from './policy.ts'
 import type { AppState, ClientMsg } from '../shared/types.ts'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
@@ -20,13 +21,9 @@ app.disable('x-powered-by')
 app.use(express.json({ limit: '30mb' }))
 
 // Only Home Assistant's ingress proxy may talk to the add-on: the page has
-// no login of its own and Claude can change the configuration.
-const INGRESS = new Set(['172.30.32.2', '127.0.0.1', '::1'])
-function allowed(addr: string | undefined): boolean {
-  if (!config.onHA) return true
-  const a = (addr ?? '').replace(/^::ffff:/, '')
-  return INGRESS.has(a)
-}
+// no login of its own and Claude can change the configuration. Not even this
+// container's own processes (Claude's commands, MCP servers) may answer an approval.
+const allowed = (addr: string | undefined) => fromIngress(addr, config.onHA)
 
 app.use((req, res, next) => {
   if (!allowed(req.socket.remoteAddress)) {
@@ -116,7 +113,8 @@ if (fs.existsSync(dist)) {
   app.use(express.static(dist, { index: false, maxAge: '1h' }))
   app.get(/^(?!\/api\/).*/, (_req, res) => {
     res.set('Cache-Control', 'no-cache')
-    res.sendFile(path.join(dist, 'index.html'))
+    // root keeps a dot folder above dist (a .claude/worktrees checkout) from reading as a hidden file
+    res.sendFile('index.html', { root: dist })
   })
 }
 

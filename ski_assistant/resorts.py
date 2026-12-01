@@ -6,6 +6,7 @@ Keystone is Vail/Epic, not Ikon: the user has a separate Keystone pass ("keyston
 Elevations are in feet; drive_min is typical Denver-to-resort minutes in good traffic."""
 import json
 import os
+import re
 
 RESORTS_PATH = os.getenv("RESORTS_PATH", "/config/ski_resorts.json")
 
@@ -46,6 +47,9 @@ def save(resorts):
         missing = _REQUIRED - set(r)
         if missing:
             raise ValueError(f"resort {r.get('id', '?')} missing {sorted(missing)}")
+        # Ids go into links, file names and the page's buttons: letters, digits, _ and - only
+        if not isinstance(r["id"], str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,60}", r["id"]):
+            raise ValueError(f"resort id {str(r['id'])[:60]!r} may only use letters, digits, _ and -")
     with open(RESORTS_PATH, "w", encoding="utf-8") as f:
         json.dump(resorts, f, indent=1)
 

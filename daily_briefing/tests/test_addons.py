@@ -182,6 +182,12 @@ def test_money_summary(fake_addons, set_options):
     assert fake_addons.calls == [("money", "/api/summary", "b-token")]
 
 
+def test_money_last_day_of_the_week_is_singular(fake_addons, set_options):
+    set_options(api_token="t")
+    fake_addons.data[("money", "/api/summary")] = {"safeToSpend": {"left": 20, "daysLeft": 1}}
+    assert addons.money()["lines"][1] == "1 day left in the week"
+
+
 def test_money_over_the_allowance(fake_addons, set_options):
     set_options(api_token="t")
     fake_addons.data[("money", "/api/summary")] = {"spent": 10, "budgeted": 20, "safeToSpend": {"left": -35}}

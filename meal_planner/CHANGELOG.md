@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.1 - Shopping List Fix
+
+### 🐞 Fixes
+* **A silly amount could break the shopping list.** Adding an item with an amount too big to store (or a quantity like "1e400") saved it as infinity, and from then on the shopping list wouldn't load until that item was removed. Amounts are now limited to sensible numbers, and a list that already has one of those items loads again with the amount cleared.
+
+### 🔧 Improvements
+* **Recipe pictures are only fetched from the internet.** A picture link that came with an imported recipe is now checked the same way the recipe link itself is, so it can never point the add-on at Home Assistant or another device on your home network.
+
 ## 0.3.0 - Recipe Card Redesign
 
 ### 🌟 Features

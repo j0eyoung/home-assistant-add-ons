@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.3 - Ongoing Events and Long Calendars
+
+### 🐞 Fixes
+* **Events that started before today now show.** A trip, conference or overnight event that began on an earlier day and is still going today shows as "All day", or "Until 3:30 PM" when it ends today. Before, only events starting today were listed.
+* **"1 day left in the week"** on the last day of the budget week, instead of "1 days".
+
+### 🔧 Improvements
+* **A busy calendar fits the TV card.** Today shows the first 10 events and "+ N more", like the Shopping and Due today cards.
+* **Long words wrap at the edge of a card** instead of breaking anywhere in the middle of a word on the add-on's page.
+
 ## 0.1.2
 
 - Fixed: the add-on did not show up in the Home Assistant add-on store. The Calendars option was declared in a form Home Assistant rejects, so it skipped the whole add-on.

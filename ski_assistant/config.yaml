@@ -1,6 +1,6 @@
 name: "Ski Assistant"
 description: "16-day snow forecasts for your resorts, Daily Snow, radar, powder alerts, best-day picks, leave times and a season log."
-version: "0.12.0"
+version: "0.12.1"
 slug: "ski_assistant"
 image: "ghcr.io/j0eyoung/{arch}-ski-assistant"
 arch:
@@ -13,9 +13,9 @@ panel_icon: mdi:ski
 panel_title: "Ski"
 map:
   - config:rw
-# Home Assistant API: phone notifications, speaker announcements, lights, thermostat, shopping list, sensors
+# Home Assistant API: phone notifications, speaker announcements, lights, thermostat, shopping list, sensors.
+# No hassio_api: every add-on may read its own /addons/self/info (the slug a tapped notification opens).
 homeassistant_api: true
-hassio_api: true
 options:
   powder_alert_inches: 6
   claude_code_oauth_token: ""

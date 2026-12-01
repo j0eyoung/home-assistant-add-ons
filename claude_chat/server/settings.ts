@@ -40,6 +40,9 @@ export function getSettings(): Settings {
 export function updateSettings(patch: Partial<Settings>): Settings {
   const next: Stored = { ...current, ...patch }
   if (patch.health) next.health = { ...current.health, ...patch.health }
+  // A notify service name goes into a Home Assistant API path, so only a plain service name is kept
+  if (typeof next.notifyService !== 'string' || !/^[a-z0-9_]*$/.test(next.notifyService)) next.notifyService = ''
+  next.backupBeforeEdits = next.backupBeforeEdits === true
   if (!['away', 'always', 'never'].includes(next.notifyWhen)) next.notifyWhen = 'away'
   if (!['off', 'daily', 'weekly'].includes(next.health.schedule)) next.health.schedule = 'off'
   if (!/^\d{2}:\d{2}$/.test(next.health.time)) next.health.time = '08:00'

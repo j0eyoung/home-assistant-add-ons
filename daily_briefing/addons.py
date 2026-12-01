@@ -208,7 +208,8 @@ def money():
         left = float(sts["left"])
         lines.append(f"{_usd(left)} over the weekly allowance" if left < 0 else f"{_usd(left)} left to spend this week")
         if sts.get("daysLeft") is not None:
-            lines.append(f"{sts['daysLeft']} days left in the week")
+            n = sts["daysLeft"]
+            lines.append(f"{n} day{'' if n == 1 else 's'} left in the week")
         headline = lines[0]
     elif s.get("budgeted") is not None:
         headline = f"{_usd(s.get('spent') or 0)} of {_usd(s['budgeted'])} spent"

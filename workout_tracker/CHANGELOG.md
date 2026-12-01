@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.15.1 - Workouts Kept Through Restarts
+
+### 🐞 Fixes
+* **A workout kept on your phone is no longer lost when the add-on restarts.** If you tapped Complete while the add-on was restarting after an update, or after your Home Assistant sign-in had run out, the phone threw the saved workout away instead of trying again. It now keeps it and sends it once the add-on answers, and Today shows it as done in the meantime.
+* **A workout can't be logged twice.** If the phone sent a saved workout again while the first send was still being saved (two tabs open, or a retry on a slow connection), History could get two copies. The second now gets "already logged". The same goes for snow days.
+* **A bad number can't stop History loading.** A weight or rep count that wasn't a real number (for example from a broken keyboard entry) used to be saved as is and then stopped History, the plan and the PT report from loading. Those numbers are now left blank.
+* A pulse reading outside 20 to 250 is left off a blood pressure entry instead of being saved, and a PT office location that isn't a real place on the map is ignored.
+
+### 🔧 Improvements
+* **Only real entity names reach Home Assistant.** The add-on now only asks Home Assistant about names that look like real entities (like `sensor.withings_weight` or `person.joe`), so a mistyped or odd value can never reach anything else in Home Assistant.
+
 ## 0.15.0 - Progress Charts, Garmin Ski Days and Cardio, Logging Without a Connection
 
 ### 🌟 Features

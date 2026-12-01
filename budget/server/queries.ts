@@ -1,6 +1,11 @@
 import { db } from './db.ts'
 
-export const today = () => new Date().toISOString().slice(0, 10)
+// The local date (the add-on gets Home Assistant's time zone in TZ). UTC would
+// turn the evening into tomorrow, and the month's last evening into next month.
+export const today = () => {
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
 export const currentMonth = () => today().slice(0, 7)
 
 export function addMonths(month: string, n: number): string {

@@ -129,6 +129,29 @@ def test_today_ignores_events_of_other_days(fake_ha):
     assert [l for l in s["lines"][2:] if l] == ["Away"]
 
 
+def test_today_shows_timed_events_that_started_before_today(fake_ha):
+    fake_ha.states["calendar.me"] = {"state": "off", "attributes": {}}
+    fake_ha.calendars["calendar.me"] = [
+        ev("Night shift", "2026-10-18T22:00:00-06:00", end="2026-10-19T06:00:00-06:00"),      # ended before 8 AM today
+        ev("Conference", "2026-10-18T09:00:00-06:00", end="2026-10-20T17:00:00-06:00"),       # runs all of today
+        ev("Late flight", "2026-10-18T23:00:00-06:00", end="2026-10-19T15:30:00-06:00"),      # lands this afternoon
+        ev("Done yesterday", "2026-10-18T09:00:00-06:00", end="2026-10-19T00:00:00-06:00"),   # ended at midnight
+        ev("Lunch", "2026-10-19T12:00:00-06:00")]
+    s = sections_ha.today_section()
+    assert [l for l in s["lines"][2:] if l] == ["Conference", "Until 6:00 AM  Night shift",
+                                                "Until 3:30 PM  Late flight", "12:00 PM  Lunch"]
+
+
+def test_today_caps_a_long_calendar(fake_ha):
+    fake_ha.states["calendar.me"] = {"state": "off", "attributes": {}}
+    fake_ha.calendars["calendar.me"] = [ev(f"Meeting {i}", f"2026-10-19T{8 + i // 4:02d}:{(i % 4) * 15:02d}:00-06:00")
+                                        for i in range(40)]
+    s = sections_ha.today_section()
+    events = s["lines"][s["lines"].index("") + 1:]
+    assert len(events) == sections_ha.MAX_EVENTS + 1 and events[-1] == f"+ {40 - sections_ha.MAX_EVENTS} more"
+    assert s["events"] == 40
+
+
 def test_today_skips_holiday_and_birthday_calendars_by_default(fake_ha):
     for c in ("calendar.family", "calendar.holidays_in_united_states", "calendar.birthdays"):
         fake_ha.states[c] = {"state": "off", "attributes": {}}

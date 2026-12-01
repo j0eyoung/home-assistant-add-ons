@@ -13,12 +13,20 @@ const KEYS = ['simplefin_setup_token', 'claude_code_oauth_token', 'claude_model'
 
 const blank = (v) => v === '' || v === null || v === undefined
 
+// A JSON.parse error quotes part of the file, which can be the start of a
+// secret, so only say where the problem is, never what the text was.
+function why(e) {
+  if (!(e instanceof SyntaxError)) return e.message
+  const at = /line (\d+) column (\d+)/.exec(e.message)
+  return at ? `not valid JSON near line ${at[1]} column ${at[2]}` : 'not valid JSON'
+}
+
 function main() {
   let opts
   try {
     opts = JSON.parse(readFileSync(OPTIONS, 'utf8'))
   } catch (e) {
-    console.log(`shared_secrets: cannot read ${OPTIONS}: ${e.message}`)
+    console.log(`shared_secrets: cannot read ${OPTIONS}: ${why(e)}`)
     return
   }
   let shared
@@ -28,7 +36,7 @@ function main() {
     try {
       shared = JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, ''))
     } catch (e) {
-      console.log(`shared_secrets: ${path} is not valid JSON (${e.message}). Check for a trailing comma or a missing quote.`)
+      console.log(`shared_secrets: ${path} is ${why(e)}. Check for a trailing comma or a missing quote.`)
       return
     }
     found = path

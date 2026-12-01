@@ -28,11 +28,24 @@ app.use(express.json({ limit: '10mb' }))
 // ingress proxy, and require the API token from anything else (e.g. the
 // Daily Briefing add-on or Claude Code on another machine).
 const INGRESS_PROXY = '172.30.32.2'
+const digest = (s: string) => crypto.createHash('sha256').update(s).digest()
+const tokenOk = (header: string | undefined) =>
+  Boolean(config.apiToken) && crypto.timingSafeEqual(digest(header ?? ''), digest(`Bearer ${config.apiToken}`))
+// Run on this computer (not as an add-on), only pages served from localhost may
+// call it: another site renamed to point at 127.0.0.1 is turned away.
+const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]'])
 app.use((req, res, next) => {
-  if (!config.isAddon) return next()
+  // A change sent by another website's page (the browser marks it cross-site) is refused.
+  if (!['GET', 'HEAD'].includes(req.method) && req.headers['sec-fetch-site'] === 'cross-site') {
+    return res.status(403).json({ error: 'Forbidden' })
+  }
+  if (!config.isAddon) {
+    const host = String(req.headers.host ?? '').replace(/:\d+$/, '').toLowerCase()
+    return LOCAL_HOSTS.has(host) ? next() : res.status(403).json({ error: 'Forbidden' })
+  }
   const ip = (req.socket.remoteAddress ?? '').replace('::ffff:', '')
   if (ip === INGRESS_PROXY) return next()
-  if (config.apiToken && req.headers.authorization === `Bearer ${config.apiToken}`) return next()
+  if (tokenOk(req.headers.authorization)) return next()
   res.status(403).json({ error: 'Forbidden' })
 })
 
@@ -46,6 +59,9 @@ const orNull = <T>(f: () => T): T | null => {
   }
 }
 const optionalNumber = (v: unknown) => (v === '' || v == null || !Number.isFinite(Number(v)) ? null : Number(v))
+// YYYY-MM-DD that is a real calendar day (a bank file can say 2026-13-45).
+const realDate = (d: string) =>
+  /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(`${d}T00:00:00Z`)) && new Date(`${d}T00:00:00Z`).toISOString().slice(0, 10) === d
 
 async function syncAndCategorize() {
   let result
@@ -163,12 +179,14 @@ app.post('/api/accounts/:id/merge', async (req, res) => {
 
 // Manual accounts cover institutions SimpleFIN can't reach (e.g. a loan servicer).
 app.post('/api/accounts', (req, res) => {
+  const name = String(req.body?.name ?? '').trim()
+  if (!name) return res.status(400).json({ error: 'Give the account a name.' })
   const id = `manual-${crypto.randomUUID()}`
   const type = ACCOUNT_TYPES.includes(req.body.type) ? req.body.type : 'other'
   const balance = Number(req.body.balance) || 0
   const now = new Date().toISOString()
   db.prepare(`INSERT INTO accounts (id, source, org_name, name, type, balance, balance_date, updated_at)
-    VALUES (?, 'manual', ?, ?, ?, ?, ?, ?)`).run(id, req.body.org_name || null, String(req.body.name).trim(), type, balance, today(), now)
+    VALUES (?, 'manual', ?, ?, ?, ?, ?, ?)`).run(id, req.body.org_name ? String(req.body.org_name).trim() || null : null, name, type, balance, today(), now)
   db.prepare('INSERT OR REPLACE INTO balance_snapshots (date, account_id, balance) VALUES (?, ?, ?)').run(today(), id, balance)
   res.json({ id })
 })
@@ -242,7 +260,7 @@ app.post('/api/accounts/:id/import', (req, res) => {
     const date = String(r.date ?? '')
     const description = String(r.description ?? '').trim().slice(0, 200)
     const amount = Math.round(Number(r.amount) * 100) / 100
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !description || !Number.isFinite(amount) || amount === 0) {
+    if (!realDate(date) || !description || !Number.isFinite(amount) || amount === 0 || Math.abs(amount) >= 1e12) {
       invalid++
       continue
     }
@@ -352,6 +370,9 @@ app.patch('/api/transactions/:id', (req, res) => {
   const id = req.params.id
   const t = db.prepare('SELECT lower(COALESCE(merchant, name)) AS pattern FROM transactions WHERE id = ?').get(id) as { pattern: string } | undefined
   if (!t) return res.status(404).json({ error: 'No such transaction' })
+  if (req.body.category_id != null && !db.prepare('SELECT 1 FROM categories WHERE id = ?').get(Number(req.body.category_id))) {
+    return res.status(400).json({ error: 'No such category' })
+  }
   if ('notes' in req.body) db.prepare('UPDATE transactions SET notes = ? WHERE id = ?').run(String(req.body.notes ?? '').trim() || null, id)
   if ('reviewed' in req.body) db.prepare('UPDATE transactions SET reviewed = ? WHERE id = ?').run(req.body.reviewed ? 1 : 0, id)
   let alsoUpdated = 0

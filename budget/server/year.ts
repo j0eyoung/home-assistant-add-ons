@@ -125,9 +125,16 @@ export function exportCsv(year: string): string {
     const s = v == null ? '' : String(v)
     return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
   }
+  // Bank descriptions and notes are text from outside: one starting with = + - @
+  // would run as a formula in Excel, so it gets a leading apostrophe.
+  const text = (v: unknown) => {
+    const s = v == null ? '' : String(v)
+    return cell(/^[=+\-@\t\r]/.test(s) ? `'${s}` : s)
+  }
   const header = ['date', 'account', 'description', 'merchant', 'category', 'kind', 'amount', 'notes', 'split', 'pending', 'transaction_id']
   const lines = rows.map((r) => [
-    r.date, r.account, r.description, r.merchant, r.category, r.kind, (-(r.amount as number)).toFixed(2), r.notes, r.split, r.pending ? 'yes' : 'no', r.transaction_id,
-  ].map(cell).join(','))
+    cell(r.date), text(r.account), text(r.description), text(r.merchant), text(r.category), cell(r.kind), cell((-(r.amount as number)).toFixed(2)),
+    text(r.notes), cell(r.split), cell(r.pending ? 'yes' : 'no'), text(r.transaction_id),
+  ].join(','))
   return [header.join(','), ...lines].join('\r\n') + '\r\n'
 }

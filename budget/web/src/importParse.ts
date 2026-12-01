@@ -34,13 +34,13 @@ export function parseCsv(text: string): string[][] {
 
 export function parseDate(s: string): string | null {
   const v = s.trim()
+  let date: string | null = null
   let m = v.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/)
-  if (m) return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`
-  m = v.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{2}|\d{4})\b/)
-  if (m) return `${m[3].length === 2 ? `20${m[3]}` : m[3]}-${m[1].padStart(2, '0')}-${m[2].padStart(2, '0')}`
-  m = v.match(/^(\d{4})(\d{2})(\d{2})$/)
-  if (m) return `${m[1]}-${m[2]}-${m[3]}`
-  return null
+  if (m) date = `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`
+  else if ((m = v.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{2}|\d{4})\b/))) date = `${m[3].length === 2 ? `20${m[3]}` : m[3]}-${m[1].padStart(2, '0')}-${m[2].padStart(2, '0')}`
+  else if ((m = v.match(/^(\d{4})(\d{2})(\d{2})$/))) date = `${m[1]}-${m[2]}-${m[3]}`
+  // Only a real calendar day (not 13/45/2026).
+  return date && !Number.isNaN(Date.parse(`${date}T00:00:00Z`)) && new Date(`${date}T00:00:00Z`).toISOString().slice(0, 10) === date ? date : null
 }
 
 export function parseAmount(s: string): number | null {

@@ -20,7 +20,12 @@ export const money = (n: number | null | undefined) =>
 export const dollars = (n: number | null | undefined) =>
   n == null ? '—' : n.toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 })
 
-export const thisMonth = () => new Date().toISOString().slice(0, 7)
+// The local date and month: UTC would show next month on the month's last evening.
+export const todayLocal = () => {
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+export const thisMonth = () => todayLocal().slice(0, 7)
 
 export function addMonths(month: string, n: number): string {
   const [y, m] = month.split('-').map(Number)
