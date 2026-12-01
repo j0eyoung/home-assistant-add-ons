@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <title>Add-on design system · style page</title>
+  <link rel="stylesheet" href="ds.css">
+  <link rel="stylesheet" id="theme-css" href="data:text/css,">
+  <style>
+    /* Only for this page: show the tab bar in place instead of pinned to the bottom */
+    .demo-tabbar .ds-tabbar { position: static; border: 1px solid var(--ds-line); border-radius: var(--ds-radius-l); }
+    .swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--ds-space-2); }
+    .swatch { border: 1px solid var(--ds-line); border-radius: var(--ds-radius-m); overflow: hidden; background: var(--ds-surface); }
+    .swatch i { display: block; height: 44px; border-bottom: 1px solid var(--ds-line); }
+    .swatch div { padding: 6px 10px; font-size: 13px; }
+    .swatch code { white-space: nowrap; }
+    .scale-row { display: flex; align-items: center; gap: var(--ds-space-3); padding: 4px 0; }
+    .scale-row code { width: 120px; flex: none; font-size: 13px; white-space: nowrap; }
+    .bar { height: 16px; background: var(--ds-accent); border-radius: 3px; }
+    .radius-box { width: 64px; height: 44px; background: var(--ds-accent-soft); border: 2px solid var(--ds-accent); }
+    .tap { width: var(--ds-tap); height: var(--ds-tap); border: 2px dashed var(--ds-accent); display: grid; place-items: center; font-size: 12px; }
+    .page-head { display: grid; gap: var(--ds-space-3); }
+    .controls { display: flex; flex-wrap: wrap; gap: var(--ds-space-4); align-items: end; }
+    .controls .ds-field { margin: 0; min-width: 180px; }
+    h2.demo { margin: var(--ds-space-8) 0 var(--ds-space-3); padding-top: var(--ds-space-4); border-top: 1px solid var(--ds-line); }
+  </style>
+</head>
+<body class="ds">
+  <header class="ds-header">
+    <div class="ds-header__in">
+      <h1 class="ds-header__title">Add-on design system<span class="ds-header__sub" id="ver"></span></h1>
+    </div>
+  </header>
+  <main class="ds-page" style="padding-bottom: 80px">
+    <div class="page-head">
+      <p class="ds-muted">The shared tokens and components every add-on page builds on. Each add-on keeps its own look by setting the
+        colour and font tokens in its own <code>app.css</code>; pick one below to see the same components in its theme.
+        Rules and how to adopt it: <code>design/DESIGN-SYSTEM.md</code>.</p>
+      <div class="controls">
+        <label class="ds-field"><span class="ds-field__label">Light or dark</span>
+          <select class="ds-select" id="mode"><option value="">Follow the device</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+        <label class="ds-field"><span class="ds-field__label">Add-on theme</span>
+          <select class="ds-select" id="theme">
+            <option value="">Shared defaults</option>
+            <option value="../house_projects/static/app.css">House Projects</option>
+            <option value="../home_maintenance/static/app.css">Home Maintenance</option>
+          </select></label>
+      </div>
+    </div>
+
+    <h2 class="demo">Colour</h2>
+    <div class="swatches" id="swatches"></div>
+
+    <h2 class="demo">Type scale</h2>
+    <div id="type"></div>
+    <p class="ds-small ds-muted ds-gap-top">13 px is the smallest text anyone reads. Body text is 16 px; inputs stay at 16 px so phones don't zoom in.</p>
+
+    <h2 class="demo">Spacing, radius and hit areas</h2>
+    <div id="space"></div>
+    <div class="ds-actions ds-gap-top" id="radius"></div>
+    <div class="ds-actions ds-gap-top"><div class="tap">44 px</div><span class="ds-small ds-muted">Anything tapped is at least 44 × 44 px. Small buttons draw at 36 px and still catch a 44 px tap.</span></div>
+
+    <h2 class="demo">Buttons</h2>
+    <div class="ds-actions">
+      <button class="ds-btn ds-btn--primary" type="button">Primary</button>
+      <button class="ds-btn" type="button">Default</button>
+      <button class="ds-btn ds-btn--quiet" type="button">Quiet</button>
+      <button class="ds-btn ds-btn--danger" type="button">Danger</button>
+      <button class="ds-btn ds-btn--danger ds-btn--primary" type="button">Delete for good</button>
+      <button class="ds-btn ds-btn--primary" type="button" aria-busy="true">Saving</button>
+      <button class="ds-btn" type="button" disabled>Disabled</button>
+      <button class="ds-btn ds-btn--small" type="button">Small</button>
+      <button class="ds-btn ds-btn--icon" type="button" aria-label="More" id="icon-btn"></button>
+    </div>
+
+    <h2 class="demo">Tabs</h2>
+    <div class="demo-tabbar"><nav id="demo-tabs"></nav></div>
+    <p class="ds-small ds-muted ds-gap-top">On a page the tab bar is pinned to the bottom of a phone screen and becomes a row of tabs under the header from 900 px wide.</p>
+    <div class="ds-segmented ds-gap-top" role="tablist" aria-label="Filter">
+      <button class="ds-segmented__opt" role="tab" aria-selected="true" type="button">All <span class="ds-count">12</span></button>
+      <button class="ds-segmented__opt" role="tab" aria-selected="false" type="button">Home Depot <span class="ds-count">5</span></button>
+      <button class="ds-segmented__opt" role="tab" aria-selected="false" type="button">Walmart <span class="ds-count">4</span></button>
+      <button class="ds-segmented__opt" role="tab" aria-selected="false" type="button">A long store name that scrolls <span class="ds-count">3</span></button>
+    </div>
+
+    <h2 class="demo">Chips, counts and banners</h2>
+    <div class="ds-chips">
+      <span class="ds-chip">Neutral</span><span class="ds-chip ds-chip--accent">Accent</span><span class="ds-chip ds-chip--ok">OK</span>
+      <span class="ds-chip ds-chip--warn">Due soon</span><span class="ds-chip ds-chip--bad">Overdue</span><span class="ds-chip ds-chip--solid">Done</span>
+      <span class="ds-count">3</span>
+    </div>
+    <div class="ds-stack ds-gap-top">
+      <div class="ds-banner"><span>Info: Home Assistant is reachable again.</span></div>
+      <div class="ds-banner ds-banner--warn"><span>Warning: the toner sensor hasn't reported for 2 days.</span></div>
+      <div class="ds-banner ds-banner--bad"><span>Problem: the bank connection needs signing in again.</span><button class="ds-btn ds-btn--small" type="button">Fix</button></div>
+      <div class="ds-banner ds-banner--ok"><span>Saved.</span></div>
+    </div>
+
+    <h2 class="demo">Cards, lists and rows</h2>
+    <div class="ds-card"><h3>A card</h3><p class="ds-muted ds-small">Cards hold one thing. Text wraps; nothing is cut off with an ellipsis.</p></div>
+    <ul class="ds-list ds-gap-top">
+      <li class="ds-list__head"><span>To buy</span><span>3 · $412.33</span></li>
+      <li><button class="ds-row" type="button"><span class="ds-row__main"><span class="ds-row__title">Predosola 13 in 2-light drum flush mount NW-CL22033, black with frosted white glass</span><span class="ds-row__meta">$48.97 × 4 · Home Depot</span></span><span class="ds-row__end"><b class="ds-num">$195.88</b><span id="chev"></span></span></button></li>
+      <li><div class="ds-row"><label class="ds-check"><input type="checkbox" checked aria-label="Done"><span class="ds-check__box"></span></label><span class="ds-row__main"><span class="ds-row__title">A ticked row</span><span class="ds-row__meta">Big checkbox with a 44 px hit area</span></span></div></li>
+      <li><div class="ds-row ds-row--done"><span class="ds-row__main"><span class="ds-row__title">A finished row</span></span></div></li>
+    </ul>
+
+    <h2 class="demo">Forms</h2>
+    <div class="ds-card">
+      <label class="ds-field"><span class="ds-field__label">Name</span><input class="ds-input" placeholder="e.g. Ceiling fan"><span class="ds-field__hint">A hint says what goes here.</span></label>
+      <div class="ds-field-row">
+        <label class="ds-field"><span class="ds-field__label">Price</span><input class="ds-input" inputmode="decimal" value="abc" aria-invalid="true"><span class="ds-field__error">Price should be a number.</span></label>
+        <label class="ds-field"><span class="ds-field__label">Store</span><select class="ds-select"><option>Home Depot</option><option>Walmart</option></select></label>
+      </div>
+      <label class="ds-field"><span class="ds-field__label">Notes</span><textarea class="ds-textarea">Sizes, colour to pick, what to check</textarea></label>
+      <div class="ds-actions ds-actions--end"><button class="ds-btn" type="button">Cancel</button><button class="ds-btn ds-btn--primary" type="button">Save</button></div>
+    </div>
+
+    <h2 class="demo">Stats, meters and tables</h2>
+    <div class="ds-stats">
+      <div class="ds-stat"><div class="ds-stat__label">Planned</div><div class="ds-stat__value">$5,289</div><div class="ds-stat__note">At least</div></div>
+      <div class="ds-stat"><div class="ds-stat__label">Spent</div><div class="ds-stat__value">$428</div></div>
+      <div class="ds-stat"><div class="ds-stat__label">Left</div><div class="ds-stat__value">$4,861</div></div>
+    </div>
+    <div class="ds-meter ds-gap-top"><i style="width: 40%"></i></div>
+    <div class="ds-meter ds-meter--ok ds-gap-top"><i style="width: 70%"></i></div>
+    <div class="ds-meter ds-meter--warn ds-gap-top"><i style="width: 85%"></i></div>
+    <div class="ds-meter ds-meter--bad ds-gap-top"><i style="width: 100%"></i></div>
+    <div class="ds-card ds-gap-top" style="padding:0; overflow-x:auto">
+      <table class="ds-table">
+        <thead><tr><th>Room</th><th class="ds-num">Planned</th><th class="ds-num">Spent</th></tr></thead>
+        <tbody><tr><td>Kitchen, dining and the laundry corner</td><td class="ds-num">$1,204</td><td class="ds-num">$310</td></tr>
+               <tr><td>Hallway</td><td class="ds-num">$132</td><td class="ds-num">$83</td></tr></tbody>
+        <tfoot><tr><td>House</td><td class="ds-num">$1,336</td><td class="ds-num">$393</td></tr></tfoot>
+      </table>
+    </div>
+
+    <h2 class="demo">Sheets and toasts</h2>
+    <div class="ds-actions">
+      <button class="ds-btn" type="button" id="open-sheet">Open a sheet</button>
+      <button class="ds-btn" type="button" id="open-confirm">Ask to confirm</button>
+      <button class="ds-btn" type="button" id="toast">Toast</button>
+      <button class="ds-btn" type="button" id="toast-undo">Toast with Undo</button>
+      <button class="ds-btn" type="button" id="toast-bad">Error toast</button>
+    </div>
+
+    <h2 class="demo">Empty state</h2>
+    <div class="ds-card"><div id="empty"></div></div>
+  </main>
+  <script src="ds.js"></script>
+  <script>
+    const { h, icon, toast, sheet, confirm } = DS;
+    document.getElementById("ver").textContent = "Version " + DS.VERSION;
+    document.getElementById("icon-btn").append(icon("more"));
+    document.getElementById("chev").append(icon("chevron", "ds-chev"));
+
+    const COLORS = ["--ds-bg", "--ds-surface", "--ds-surface-2", "--ds-line", "--ds-line-strong", "--ds-ink", "--ds-ink-2", "--ds-ink-3",
+      "--ds-accent", "--ds-on-accent", "--ds-accent-ink", "--ds-accent-soft", "--ds-ok", "--ds-ok-soft", "--ds-warn", "--ds-warn-soft",
+      "--ds-bad", "--ds-bad-soft", "--ds-on-bad"];
+    function swatches() {
+      const cs = getComputedStyle(document.documentElement);
+      document.getElementById("swatches").replaceChildren(...COLORS.map(t =>
+        h("div", { class: "swatch" }, h("i", { style: { background: `var(${t})` } }),
+          h("div", {}, h("code", {}, t), h("br"), h("span", { class: "ds-muted" }, cs.getPropertyValue(t).trim())))));
+    }
+    document.getElementById("type").append(...[["--ds-text-2xl", "Page title"], ["--ds-text-xl", "Header / big number"], ["--ds-text-l", "Section, sheet title"],
+      ["--ds-text-m", "Body text"], ["--ds-text-s", "Secondary text"], ["--ds-text-xs", "Chips, hints, labels"]].map(([t, use]) =>
+      h("div", { class: "scale-row" }, h("code", {}, t), h("span", { style: { fontSize: `var(${t})` } }, use))));
+    document.getElementById("space").append(...[1, 2, 3, 4, 5, 6, 8, 10].map(n =>
+      h("div", { class: "scale-row" }, h("code", {}, `--ds-space-${n}`), h("div", { class: "bar", style: { width: `var(--ds-space-${n})` } }))));
+    document.getElementById("radius").append(...["s", "m", "l", "pill"].map(r =>
+      h("div", { style: { textAlign: "center" } }, h("div", { class: "radius-box", style: { borderRadius: `var(--ds-radius-${r})` } }), h("code", { class: "ds-xs" }, r))));
+
+    DS.tabbar(document.getElementById("demo-tabs"), [
+      { id: "a", label: "Rooms", icon: "M3 11l9-7 9 7M5 9.5V20h14V9.5" }, { id: "b", label: "Shop", icon: "M5 8h14l-1 12H6L5 8z", count: 4 },
+      { id: "c", label: "Search", icon: "search" }, { id: "d", label: "Settings", icon: "info" }], "a", () => {});
+
+    document.getElementById("empty").append(h("div", { class: "ds-empty" },
+      h("div", { class: "ds-empty__art" }, icon("search")), h("div", { class: "ds-empty__title" }, "Nothing here yet"),
+      h("p", { class: "ds-empty__text" }, "Say what's missing and give the one action that fills it."),
+      h("div", { class: "ds-actions" }, h("button", { class: "ds-btn ds-btn--primary", type: "button" }, icon("plus"), "Add the first one"))));
+
+    document.getElementById("open-sheet").onclick = () => {
+      const s = sheet({ title: "Edit item", body: h("div", {},
+        h("label", { class: "ds-field" }, h("span", { class: "ds-field__label" }, "Name"), h("input", { class: "ds-input", value: "Ceiling fan", autofocus: true })),
+        h("p", { class: "ds-muted ds-small" }, "A bottom sheet on a phone, a dialog on a wide screen. Esc or a tap outside closes it.")),
+        foot: h("div", { class: "ds-actions ds-actions--end" }, h("button", { class: "ds-btn", type: "button", onclick: () => s.close() }, "Cancel"),
+          h("button", { class: "ds-btn ds-btn--primary", type: "button", onclick: () => { s.close(); toast("Saved."); } }, "Save")) });
+    };
+    document.getElementById("open-confirm").onclick = async () =>
+      toast((await confirm({ title: "Delete this room?", text: "Its items are deleted too.", ok: "Delete", danger: true })) ? "Deleted." : "Kept.");
+    document.getElementById("toast").onclick = () => toast("Saved.");
+    document.getElementById("toast-undo").onclick = () => toast("3 items are now Bought.", { action: "Undo", onAction: () => toast("Undone.") });
+    document.getElementById("toast-bad").onclick = () => toast("No connection to Home Assistant. Try again when you have signal.", { kind: "bad" });
+
+    const mode = document.getElementById("mode"), theme = document.getElementById("theme");
+    mode.onchange = () => { mode.value ? document.documentElement.dataset.theme = mode.value : delete document.documentElement.dataset.theme; swatches(); };
+    theme.onchange = () => { const l = document.getElementById("theme-css"); l.href = theme.value || "data:text/css,"; l.onload = swatches; };
+    matchMedia("(prefers-color-scheme: dark)").addEventListener("change", swatches);
+    swatches();
+  </script>
+</body>
+</html>
