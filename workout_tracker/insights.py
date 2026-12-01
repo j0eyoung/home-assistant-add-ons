@@ -75,7 +75,7 @@ def _avg(values):
 
 
 def trends(db_path, days, today, goals):
-    """Day-by-day kidney and pelvic floor scores with that day's workout effort, plus plain-language patterns:
+    """Day-by-day symptom scores with that day's workout effort, plus plain-language patterns:
     how you feel the morning after hard days, after each kind of day, and which way the scores are heading."""
     since = today - datetime.timedelta(days=days - 1)
     scores = history.daily_scores(db_path, days, today)
@@ -107,9 +107,9 @@ def trends(db_path, days, today, goals):
     hard = [a for a in after if a["effort"] >= 7]
     easy = [a for a in after if a["effort"] < 7]
     if len(hard) >= 2 and len(easy) >= 2:
-        notes.append(f"The morning after hard sessions (effort 7+): kidney {_avg(a['kidney'] for a in hard)}, "
-                     f"pelvic floor {_avg(a['pf'] for a in hard)}. After easier ones: kidney {_avg(a['kidney'] for a in easy)}, "
-                     f"pelvic floor {_avg(a['pf'] for a in easy)} ({len(hard)} hard, {len(easy)} easier days).")
+        notes.append(f"The morning after hard sessions (effort 7+): symptom 1 {_avg(a['kidney'] for a in hard)}, "
+                     f"symptom 2 {_avg(a['pf'] for a in hard)}. After easier ones: symptom 1 {_avg(a['kidney'] for a in easy)}, "
+                     f"symptom 2 {_avg(a['pf'] for a in easy)} ({len(hard)} hard, {len(easy)} easier days).")
     by_type = {}
     for a in after:
         by_type.setdefault(a["type"], []).append(a)
@@ -117,7 +117,7 @@ def trends(db_path, days, today, goals):
                     for t, v in by_type.items()), key=lambda r: -r["n"])
     overall_k, overall_p = _avg(a["kidney"] for a in after), _avg(a["pf"] for a in after)
     enough = [r for r in table if r["n"] >= 2]
-    for key, label, overall in (("kidney", "Kidney", overall_k), ("pf", "Pelvic floor", overall_p)):
+    for key, label, overall in (("kidney", "Symptom 1", overall_k), ("pf", "Symptom 2", overall_p)):
         if len(enough) >= 2 and overall is not None:
             worst = max(enough, key=lambda r: r[key])
             if worst[key] - overall >= 0.7:
@@ -125,7 +125,7 @@ def trends(db_path, days, today, goals):
     scored = [s for s in series if s["kidney"] is not None]
     if len(scored) >= 8:
         half = len(scored) // 2
-        for key, label in (("kidney", "Kidney"), ("pf", "Pelvic floor")):
+        for key, label in (("kidney", "Symptom 1"), ("pf", "Symptom 2")):
             a, b = _avg(s[key] for s in scored[:half]), _avg(s[key] for s in scored[half:])
             if a is not None and b is not None and abs(b - a) >= 0.5:
                 notes.append(f"{label} scores are trending {'down' if b < a else 'up'} ({a} → {b}).")
@@ -211,18 +211,18 @@ def pt_report(db_path, days, today, goals, warmup_names, is_hold):
     }
 
 
-# --- Pelvic floor biofeedback (manometry with the pelvic PT, about every two weeks) ------------------------------------
+# --- Biofeedback readings from physio sessions (about every two weeks) ----------------------------------------------
 
 BIOFEEDBACK = [
     {"id": "resting", "name": "Resting tone", "unit": "pressure", "better": "lower",
-     "help": "Pressure with the pelvic floor at rest. For a tight pelvic floor, lower is the goal."},
-    {"id": "peak", "name": "Peak squeeze", "unit": "pressure", "better": "higher",
+     "help": "Reading with the muscle at rest. When the muscle is tight, lower is the goal."},
+    {"id": "peak", "name": "Peak contraction", "unit": "pressure", "better": "higher",
      "help": "Highest reading in a maximum contraction."},
     {"id": "hold", "name": "Endurance hold", "unit": "s", "better": "higher",
-     "help": "How long you held a steady squeeze."},
-    {"id": "relax", "name": "Time to relax after a squeeze", "unit": "s", "better": "lower",
+     "help": "How long you held a steady contraction."},
+    {"id": "relax", "name": "Time to relax after a contraction", "unit": "s", "better": "lower",
      "help": "Seconds to drop back to resting tone."},
-    {"id": "quick", "name": "Quick flicks in 10 s", "unit": "count", "better": "higher",
+    {"id": "quick", "name": "Quick contractions in 10 s", "unit": "count", "better": "higher",
      "help": "Quick contract-and-let-go reps, each fully relaxed."},
     {"id": "rest_end", "name": "Resting tone at the end", "unit": "pressure", "better": "lower",
      "help": "Resting tone after the session's relaxation (down-training) work."},
@@ -296,7 +296,7 @@ SKI_TESTS = [
     {"id": "balance_r", "name": "Single-leg balance, right, eyes closed", "unit": "s", "timer": 60,
      "how": "Same on the other leg.", "why": "Edge control and ankle reactions."},
     {"id": "skater", "name": "Skater steps in 30 s", "unit": "landings", "timer": 30, "count": True,
-     "how": "Step or small-hop side to side, landing softly on one leg; count every landing. Step, don't hop, if your pelvic floor is above 4 today.",
+     "how": "Step or small-hop side to side, landing softly on one leg; count every landing. Step, don't hop, if your symptom 2 score is above 4 today.",
      "why": "Side-to-side power and soft landings for turns."},
     {"id": "sideplank_l", "name": "Side plank, left (knees down is fine)", "unit": "s", "timer": 120,
      "how": "Elbow under shoulder, body in a line, long slow exhales. Stop when the hips sag.",

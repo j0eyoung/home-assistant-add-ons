@@ -28,8 +28,8 @@ SCHEMA = [
     )""",
     """CREATE TABLE IF NOT EXISTS daily_checkins (
         date TEXT PRIMARY KEY,   -- local date
-        kidney INTEGER,          -- how the left flank feels this morning, 1-10
-        pelvic_floor INTEGER,    -- pelvic floor tightness, 1-10
+        kidney INTEGER,          -- symptom score 1 this morning, 1-10
+        pelvic_floor INTEGER,    -- symptom score 2 this morning, 1-10
         updated_at TEXT
     )""",
     """CREATE TABLE IF NOT EXISTS ski_tests (
@@ -39,7 +39,7 @@ SCHEMA = [
         value REAL               -- seconds or count
     )""",
     """CREATE TABLE IF NOT EXISTS biofeedback (
-        date TEXT PRIMARY KEY,   -- day of the session with the pelvic PT
+        date TEXT PRIMARY KEY,   -- day of the physio session
         data JSON,               -- {measure id: value} (insights.BIOFEEDBACK)
         unit TEXT,               -- mmHg, cmH2O or uV for the pressure readings
         notes TEXT

@@ -215,10 +215,10 @@ function letterhead() {
   // a skiing or snowboarding day replaces the workout, so its prompt sits with the day's status, not in the program
   const snow = p.snow_sport && !p.snow_today && !state.snowOpen && !p.done?.["1"]
     ? `<button type="button" class="score snow" data-act="snow-toggle">Snow day?</button>` : "";
-  $lhScores.innerHTML = (ck ? `<button type="button" class="score" data-act="checkin-edit" aria-label="Kidney ${esc(ck.kidney)} of 10. Change this morning's check-in">
-      <b>${esc(ck.kidney)}</b><span>/10 kidney</span></button>
-    <button type="button" class="score" data-act="checkin-edit" aria-label="Pelvic floor ${esc(ck.pelvic_floor)} of 10. Change this morning's check-in">
-      <b>${esc(ck.pelvic_floor)}</b><span>/10 pelvic floor</span></button>` : "") + snow;
+  $lhScores.innerHTML = (ck ? `<button type="button" class="score" data-act="checkin-edit" aria-label="Symptom 1 ${esc(ck.kidney)} of 10. Change this morning's check-in">
+      <b>${esc(ck.kidney)}</b><span>/10 symptom 1</span></button>
+    <button type="button" class="score" data-act="checkin-edit" aria-label="Symptom 2 ${esc(ck.pelvic_floor)} of 10. Change this morning's check-in">
+      <b>${esc(ck.pelvic_floor)}</b><span>/10 symptom 2</span></button>` : "") + snow;
 }
 
 // "2 x 10-12, light and slow. Stop if..." -> a boxed dose ("2 × 10–12") and the rest as a note
@@ -413,7 +413,7 @@ function slider(id, label, help) {
   </div>`;
 }
 
-// Morning check-in: how the flank and pelvic floor feel today. Today's plan is built from these.
+// Morning check-in: today's two symptom scores. Today's plan is built from these.
 function ckSlider(key, label) {
   const v = state.ck[key];
   return `<div class="slider"><div class="lbl"><span>${label}</span><span class="val" id="ckval-${key}">${v}/10</span></div>
@@ -430,8 +430,8 @@ function checkinCard(p) {
   state.ck ||= { kidney: saved?.kidney ?? p.last_scores?.kidney ?? 1, pelvic_floor: saved?.pelvic_floor ?? p.last_scores?.pelvic_floor ?? 1 };
   return `<div class="card"><h3>How do you feel today?</h3>
     <p class="sub" style="margin:2px 0 6px">Today's plan adapts to this. Skip it and the plan uses how you felt after your last workout.</p>
-    ${ckSlider("kidney", "Left kidney / flank tightness")}
-    ${ckSlider("pelvic_floor", "Pelvic floor tightness")}
+    ${ckSlider("kidney", "Symptom score 1")}
+    ${ckSlider("pelvic_floor", "Symptom score 2")}
     <div class="row-actions"><button type="button" class="btn primary" style="width:auto" data-act="checkin-save">Save check-in</button>
       ${saved ? `<button type="button" class="btn link small" data-act="checkin-cancel">Cancel</button>` : ""}</div></div>`;
 }
@@ -509,8 +509,8 @@ function snowCard(p) {
     <label class="sub" for="snow-hours">Hours on the snow</label>
     <input id="snow-hours" class="code-input" style="width:100%" type="number" inputmode="decimal" min="0.5" max="12" step="0.5" value="${esc(s.hours)}" data-snow="hours">
     ${sl("rpe", "Overall effort")}
-    ${sl("kidney", "Left kidney / flank tightness")}
-    ${sl("pelvic_floor", "Pelvic floor tightness")}
+    ${sl("kidney", "Symptom score 1")}
+    ${sl("pelvic_floor", "Symptom score 2")}
     <textarea data-snow="notes" placeholder="How did it go? Falls, sore spots…">${esc(s.notes)}</textarea>
     <div class="row-actions"><button type="button" class="btn primary" style="width:auto" data-act="snow-save">Save snow day</button>
       <button type="button" class="btn link small" data-act="snow-toggle">Cancel</button></div></div>`;
@@ -569,8 +569,8 @@ function renderToday() {
     <h2 class="sec"><span class="n">${p.cooldown?.cards?.length ? "5" : "4"}</span>Finish</h2>
     <div class="card">
       ${slider("rpe", "Overall effort")}
-      ${slider("pf", "Pelvic floor tightness", "Higher numbers reduce impact cardio (running) next time.")}
-      ${slider("kidney", "Left kidney / flank tightness", "Above 5 makes the next workout a recovery day.")}
+      ${slider("pf", "Symptom score 2", "Higher numbers reduce impact cardio (running) next time.")}
+      ${slider("kidney", "Symptom score 1", "Above 5 makes the next workout a recovery day.")}
       <label class="sub" for="notes">Notes for the coach</label>
       <textarea id="notes" data-finish="notes" placeholder="How did it feel?">${esc(state.finish.notes)}</textarea>
       <div style="height:12px"></div>
@@ -585,14 +585,14 @@ function atPtCard(p) {
     <div class="sub">Ask your PT: any new exercises, or changes to the ones you do now? Add them here so they show up every day.</div>
     ${p.questions?.length ? `<div class="sub" style="margin-top:8px"><strong>Your questions:</strong></div>${questionList(p.questions, true)}` : ""}
     <div class="row-actions"><button type="button" class="btn small" data-act="pt-add-go">${I.plus}Add a PT exercise</button>
-      ${p.bio?.enabled ? `<button type="button" class="btn small" data-act="bio-go">Log biofeedback</button>` : ""}
+      ${p.bio?.enabled ? `<button type="button" class="btn small" data-act="bio-go">Log session readings</button>` : ""}
       <button type="button" class="btn small" data-act="goto" data-v="report">Show my PT report</button></div></div>`;
 }
 
 function bioDueCard(p) {
   if (!p.bio?.due) return "";
-  return `<div class="card season"><strong>Pelvic floor biofeedback</strong>
-    <div class="sub">${p.bio.last ? "About time for your next session with your pelvic PT." : "Log your next session with your pelvic PT."}
+  return `<div class="card season"><strong>Physio session readings</strong>
+    <div class="sub">${p.bio.last ? "About time for your next physio session." : "Log your next physio session."}
       Add the readings afterwards to see your progress.</div>
     <div class="row-actions"><button type="button" class="btn small" data-act="bio-go">Log my results</button>
       <button type="button" class="btn link small" data-act="bio-snooze">Remind me in 3 days</button></div></div>`;
@@ -664,7 +664,7 @@ function secondSessionSection(p) {
       ${state.secondOpen ? `<p class="sub" style="margin:10px 0 6px">What would you like to add today?</p>
         <div class="chips wrap">${[["strength", "Strength (different group)"], ["core", "Core"], ["mobility", "Mobility"], ["cardio", "Easy cardio"]].map(([k, l]) =>
           `<button type="button" class="chip" data-act="second-add" data-v="${k}">${l}</button>`).join("")}</div>
-        <p class="small muted" style="margin:8px 0 0">It uses your equipment and the same kidney and pelvic floor safety checks. Extra cardio is 20 easy minutes.</p>` : ""}
+        <p class="small muted" style="margin:8px 0 0">It uses your equipment and the same safety checks. Extra cardio is 20 easy minutes.</p>` : ""}
     </div>`;
 }
 
@@ -857,7 +857,7 @@ function progressBody(p) {
         <td>${esc(setsText(p, x))}</td></tr>`).join("")}</tbody></table></details>`;
 }
 
-// Symptoms over time: kidney and pelvic floor (same 1-10 scale, one axis) above, that day's workout effort below.
+// Symptoms over time: the two symptom scores (same 1-10 scale, one axis) above, that day's workout effort below.
 // Gaps are days with no score. Hover or tap a day for its numbers; the table under it has the same data.
 function symptomChart(series) {
   if (!series.some((s) => s.kidney != null || s.effort != null)) return `<div class="empty">No scores in this period yet.</div>`;
@@ -892,17 +892,17 @@ function symptomChart(series) {
     <text x="${W - PR + 17}" y="${yy}" class="axis-text">${text} ${l.v}</text>` : "";
   const hits = series.map((s, i) => {
     const w = n === 1 ? plotW : plotW / (n - 1);
-    const tip = `${formatDate(s.date)}: kidney ${s.kidney ?? "–"}, pelvic floor ${s.pf ?? "–"}${s.effort ? `, ${s.type || "workout"} effort ${s.effort}` : ", no workout"}`;
+    const tip = `${formatDate(s.date)}: symptom 1 ${s.kidney ?? "–"}, symptom 2 ${s.pf ?? "–"}${s.effort ? `, ${s.type || "workout"} effort ${s.effort}` : ", no workout"}`;
     return `<rect class="hit" x="${(x(i) - w / 2).toFixed(1)}" y="0" width="${w.toFixed(1)}" height="${base2}"><title>${esc(tip)}</title></rect>`;
   }).join("");
   const grid = [0, 5, 10].map((v) => `<line class="grid" x1="${P}" x2="${W - PR}" y1="${y(v)}" y2="${y(v)}"/>
     <text x="${P - 4}" y="${y(v) + 4}" text-anchor="end" class="axis-text">${v}</text>`).join("");
-  return `<div class="legend"><span><i class="sw-kidney"></i>Kidney / flank</span><span><i class="sw-pf"></i>Pelvic floor</span><span><i class="sw-effort"></i>Workout effort</span></div>
-    <svg viewBox="0 0 ${W} ${base2 + 18}" role="img" aria-label="Kidney and pelvic floor scores by day, with workout effort below">
+  return `<div class="legend"><span><i class="sw-kidney"></i>Symptom 1</span><span><i class="sw-pf"></i>Symptom 2</span><span><i class="sw-effort"></i>Workout effort</span></div>
+    <svg viewBox="0 0 ${W} ${base2 + 18}" role="img" aria-label="Symptom scores by day, with workout effort below">
       ${grid}
       <path class="ln-kidney" d="${line("kidney")}"/><path class="ln-pf" d="${line("pf")}"/>
       ${dots("kidney", "dot-kidney")}${dots("pf", "dot-pf")}
-      ${label(lk, yk, "ln-kidney", "Kidney")}${label(lp, yp, "ln-pf", "Pelvic")}
+      ${label(lk, yk, "ln-kidney", "S1")}${label(lp, yp, "ln-pf", "S2")}
       <text x="${P}" y="${TOP + H1 + GAP - 2}" class="axis-text">Effort (0–10)</text>
       <line class="grid" x1="${P}" x2="${W - PR}" y1="${base2}" y2="${base2}"/>
       ${bars}
@@ -915,7 +915,7 @@ function symptomChart(series) {
 function trendTable(t) {
   const rows = t.series.filter((s) => s.kidney != null || s.effort);
   return `<details class="small"><summary>Show as a table</summary>
-    <table><thead><tr><th>Day</th><th>Kidney</th><th>Pelvic floor</th><th>Workout</th></tr></thead><tbody>
+    <table><thead><tr><th>Day</th><th>Symptom 1</th><th>Symptom 2</th><th>Workout</th></tr></thead><tbody>
     ${rows.map((s) => `<tr><td>${esc(formatDate(s.date))}</td><td>${s.kidney ?? ""}</td><td>${s.pf ?? ""}</td>
       <td>${s.effort ? `${esc(s.type || "")} · effort ${s.effort}` : ""}</td></tr>`).join("")}</tbody></table></details>`;
 }
@@ -923,7 +923,7 @@ function trendTable(t) {
 function trendBody(t) {
   return `${symptomChart(t.series)}
     <ul class="insights">${t.notes.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
-    ${t.by_type.some((r) => r.n >= 2) ? `<table><thead><tr><th>Morning after</th><th>Days</th><th>Kidney</th><th>Pelvic floor</th></tr></thead><tbody>
+    ${t.by_type.some((r) => r.n >= 2) ? `<table><thead><tr><th>Morning after</th><th>Days</th><th>Symptom 1</th><th>Symptom 2</th></tr></thead><tbody>
       ${t.by_type.filter((r) => r.n >= 2).map((r) => `<tr><td>${esc(r.type)}</td><td>${r.n}</td><td>${r.kidney ?? ""}</td><td>${r.pf ?? ""}</td></tr>`).join("")}
       </tbody></table>` : ""}
     ${trendTable(t)}`;
@@ -946,7 +946,7 @@ function trendSection() {
     </div>`;
 }
 
-// --- Pelvic floor biofeedback: readings from each manometry session with the pelvic PT ---------------------------------
+// --- Physio session readings: biofeedback readings from each session --------------------------------------------------
 
 function bioFmt(m, v, unit) {
   if (v == null) return "–";
@@ -954,7 +954,7 @@ function bioFmt(m, v, unit) {
   return m.unit === "pressure" ? `${n} ${unit}` : m.unit === "s" ? `${n} s` : `${n}`;
 }
 
-// Resting tone and peak squeeze over the sessions (same unit, one axis). Hover a session for its numbers.
+// Resting tone and peak contraction over the sessions (same unit, one axis). Hover a session for its numbers.
 function bioChart(results, unit) {
   const pts = results.filter((r) => r.unit === unit && (r.values.resting != null || r.values.peak != null));
   if (pts.length < 2) return "";
@@ -983,8 +983,8 @@ function bioChart(results, unit) {
   const hits = pts.map((r, i) => `<rect class="hit" x="${(x(i) - step / 2).toFixed(1)}" y="0" width="${step.toFixed(1)}" height="${TOP + H}">
     <title>${esc(`${formatDate(r.date)}: resting ${r.values.resting ?? "–"}, peak ${r.values.peak ?? "–"} ${unit}`)}</title></rect>`).join("");
   const top = Math.round(max / 1.15);
-  return `<div class="legend"><span><i class="sw-a"></i>Resting tone (lower is better)</span><span><i class="sw-b"></i>Peak squeeze</span></div>
-    <svg viewBox="0 0 ${W} ${TOP + H + 18}" role="img" aria-label="Resting tone and peak squeeze by session, in ${esc(unit)}">
+  return `<div class="legend"><span><i class="sw-a"></i>Resting tone (lower is better)</span><span><i class="sw-b"></i>Peak contraction</span></div>
+    <svg viewBox="0 0 ${W} ${TOP + H + 18}" role="img" aria-label="Resting tone and peak contraction by session, in ${esc(unit)}">
       ${[0, top].map((v) => `<line class="grid" x1="${P}" x2="${W - PR}" y1="${y(v)}" y2="${y(v)}"/>
         <text x="${P - 4}" y="${y(v) + 4}" text-anchor="end" class="axis-text">${v}</text>`).join("")}
       <path class="ln-a" d="${line("resting")}"/><path class="ln-b" d="${line("peak")}"/>
@@ -1034,7 +1034,7 @@ function bioFormHtml(b) {
       <div class="ski-row" style="grid-template-columns:1fr"><label><input type="number" inputmode="decimal" min="0" step="0.1" data-bio="${m.id}"
         value="${esc(f.values[m.id] ?? "")}" aria-label="${esc(m.name)}"><span class="unit">${esc(unitFor(m))}</span></label></div></div>`).join("")}
     <label class="sub" for="bio-notes" style="display:block;margin-top:8px">What your PT said (optional)</label>
-    <textarea id="bio-notes" data-bio="notes" placeholder="e.g. better relaxation after squeezes, keep the down-training">${esc(f.notes)}</textarea>
+    <textarea id="bio-notes" data-bio="notes" placeholder="e.g. better relaxation after contractions, keep the down-training">${esc(f.notes)}</textarea>
     <div class="row-actions"><button type="button" class="btn primary" style="width:auto" data-act="bio-save">Save session</button>
       <button type="button" class="btn link small" data-act="bio-cancel">Cancel</button></div></div>`;
 }
@@ -1048,9 +1048,9 @@ function bioSection() {
   if (!b.enabled && !b.results.length) return "";
   const res = b.results;
   const unit = res.length ? res[res.length - 1].unit : b.unit;
-  return `<h2 id="bio">Pelvic floor biofeedback</h2>
+  return `<h2 id="bio">Physio session readings</h2>
     <div class="card chart">
-      ${res.length ? `${bioChart(res, unit)}${bioCompare(res, b.measures)}` : `<p class="sub" style="margin-top:0">No sessions logged yet. Add the readings after your next session with your pelvic PT.</p>`}
+      ${res.length ? `${bioChart(res, unit)}${bioCompare(res, b.measures)}` : `<p class="sub" style="margin-top:0">No sessions logged yet. Add the readings after your next physio session.</p>`}
       ${b.enabled && res.length ? `<p class="small muted">${b.due ? "Your next session is due." : `Next session around ${esc(formatDate(b.next))}.`}</p>` : ""}
       ${state.bioForm ? bioFormHtml(b) : `<div class="row-actions"><button type="button" class="btn small" data-act="bio-new">+ Log a session</button></div>`}
       ${res.length ? `<details class="small"><summary>All sessions (${res.length})</summary>
@@ -1075,8 +1075,8 @@ function workoutCard(w) {
       <h3>${esc(formatDate(w.date))}</h3>
       <div class="stats">
         <span class="pill">Effort ${w.rpe ?? "?"}/10</span>
-        <span class="pill">Flank ${w.kidney_flank_pain ?? "?"}/10</span>
-        <span class="pill">Pelvic floor ${w.pelvic_floor_tightness ?? "?"}/10</span>
+        <span class="pill">Symptom 1 ${w.kidney_flank_pain ?? "?"}/10</span>
+        <span class="pill">Symptom 2 ${w.pelvic_floor_tightness ?? "?"}/10</span>
         ${w.sets.length ? `<span class="pill">${plural(w.sets.filter((s) => s.done).length, "set")}</span>` : ""}
         ${w.workout?.prs?.length ? `<span class="pill pr">${plural(w.workout.prs.length, "record")}</span>` : ""}
       </div>
@@ -1308,7 +1308,7 @@ async function renderReportPage() {
   $view.innerHTML = `
     <div class="report-head">
       <div><h2 style="margin:6px 0 2px">PT visit report</h2>
-        <div class="small muted">${esc(formatDate(r.from))} – ${esc(formatDate(r.to))} · Joe's own logged scores (1 = fine, 10 = worst)</div></div>
+        <div class="small muted">${esc(formatDate(r.from))} – ${esc(formatDate(r.to))} · Own logged scores (1 = fine, 10 = worst)</div></div>
       <button type="button" class="btn small noprint" data-act="print">🖨️ Print or save PDF</button>
     </div>
     <div class="chips noprint" style="margin:10px 0">${[14, 30, 60, 90].map((d) =>
@@ -1317,8 +1317,8 @@ async function renderReportPage() {
     <div class="card stat-grid">
       <div><div class="stat">${r.workouts}<small> / ${r.planned}</small></div><div class="sub">workouts done / training days planned</div></div>
       <div><div class="stat">${r.checkins}</div><div class="sub">morning check-ins</div></div>
-      <div><div class="stat">${t.averages.kidney ?? "–"}</div><div class="sub">average kidney / flank</div></div>
-      <div><div class="stat">${t.averages.pf ?? "–"}</div><div class="sub">average pelvic floor</div></div>
+      <div><div class="stat">${t.averages.kidney ?? "–"}</div><div class="sub">average symptom 1</div></div>
+      <div><div class="stat">${t.averages.pf ?? "–"}</div><div class="sub">average symptom 2</div></div>
       ${r.snow_days ? `<div><div class="stat">${r.snow_days}</div><div class="sub">snow days</div></div>` : ""}
       ${r.second_sessions ? `<div><div class="stat">${r.second_sessions}</div><div class="sub">second sessions</div></div>` : ""}
       ${r.water.avg ? `<div><div class="stat">${r.water.avg}<small> oz</small></div><div class="sub">water a day (goal ${r.water.goal}, ${r.water.days_logged} days logged)</div></div>` : ""}
@@ -1328,7 +1328,7 @@ async function renderReportPage() {
       ${r.body.bp.length ? `<div style="margin-top:14px">${bpSummary(r.body.bp, r.body.bp_category)}${bpChart(r.body.bp)}</div>` : ""}</div>` : ""}
     <h2>Symptoms</h2>
     <div class="card chart">${trendBody(t)}</div>
-    ${r.biofeedback.length ? `<h2>Pelvic floor biofeedback</h2>
+    ${r.biofeedback.length ? `<h2>Physio session readings</h2>
     <div class="card chart">${bioChart(r.biofeedback, r.biofeedback[r.biofeedback.length - 1].unit)}${bioCompare(r.biofeedback, r.bio_measures)}
       <ul class="plain" style="margin-top:10px">${r.biofeedback.filter((x) => x.date >= r.from).reverse().map((x) => bioSessionRow(x, r.bio_measures, false)).join("")}</ul></div>` : ""}
     <h2>Daily routine</h2>
@@ -1654,7 +1654,7 @@ async function renderWeek() {
       <button type="button" class="btn small" data-act="week-recap">Weekly recap</button>
       <button type="button" class="btn link small" data-act="week-reset">Undo coach changes</button>
     </div>
-    <p class="small muted">Each day still adapts to how you feel: a high kidney score always turns the day into recovery.</p>`;
+    <p class="small muted">Each day still adapts to how you feel: a high symptom score 1 always turns the day into recovery.</p>`;
 }
 
 // --- Coach ------------------------------------------------------------------------------------
@@ -1731,7 +1731,7 @@ function blockBlock(m, i) {
   return html;
 }
 
-const COACH_GREETING = { role: "assistant", content: "Hey Joe, how did the left flank feel during those wall sits today?" };
+const COACH_GREETING = { role: "assistant", content: "Hey, how did today's training feel?" };
 
 // The chat lives on the add-on, so the phone and the PC show the same conversation. This device brings it in, and
 // picks up what the other device wrote (and whether it is waiting on a reply) while the Coach tab is open.
@@ -1784,7 +1784,7 @@ function renderCoach(keepScroll) {
       ${waiting ? `<div class="msg assistant muted">Coach is thinking…</div>` : ""}
     </div>
     <div class="composer">
-      <textarea id="coach-input" enterkeyhint="send" placeholder="E.g. my kidney is tight today…" aria-label="Message the coach">${esc(state.coachDraft)}</textarea>
+      <textarea id="coach-input" enterkeyhint="send" placeholder="E.g. I feel tight today…" aria-label="Message the coach">${esc(state.coachDraft)}</textarea>
       <button type="button" class="btn primary" style="width:auto" data-act="send" ${state.coachBusy || signedOut ? "disabled" : ""}>Send</button>
     </div>
     ${state.coach.length ? `<div class="small muted" style="text-align:center"><button type="button" class="btn link small muted-link" data-act="coach-clear">Clear chat</button>
@@ -1946,10 +1946,10 @@ function ptSection(list) {
 
 function bioSettingsCard(s) {
   const b = s.biofeedback || {};
-  return `<h2>Pelvic floor biofeedback</h2>
+  return `<h2>Physio session readings</h2>
     <div class="card">
-      <label class="toggle"><input type="checkbox" data-act-change="bio-enabled" ${b.enabled ? "checked" : ""}> Track my manometric biofeedback sessions</label>
-      <p class="small muted" style="margin:2px 0 0">Log the readings from each session with your pelvic PT (resting tone, peak squeeze, hold, relaxing time).
+      <label class="toggle"><input type="checkbox" data-act-change="bio-enabled" ${b.enabled ? "checked" : ""}> Track biofeedback readings from my physio sessions</label>
+      <p class="small muted" style="margin:2px 0 0">Log the readings from each physio session (resting tone, peak contraction, hold, relaxing time).
         History charts them, the PT report includes them, and Today reminds you when the next one is due.</p>
       ${b.enabled ? `<div class="sub" style="margin-top:10px">Pressure unit (what your PT's screen shows)</div>
         <div class="chips wrap">${(s.bio_units || []).map((u) => `<button type="button" class="chip${b.unit === u ? " on" : ""}" data-act="bio-setting" data-k="unit" data-v="${esc(u)}">${esc(u)}</button>`).join("")}</div>
@@ -1963,7 +1963,7 @@ function waterSettingsCard(s) {
   const w = s.water || { goal: 80, nudge: true, time: "14:00" };
   return `<h2>Water</h2>
     <div class="card">
-      <label class="sub" for="water-goal">Daily goal (oz). Use what your doctor recommends for your kidney.</label>
+      <label class="sub" for="water-goal">Daily goal (oz). Use what your doctor recommends.</label>
       <input id="water-goal" type="number" min="16" max="300" step="4" class="code-input" style="width:120px" value="${esc(w.goal)}">
       <label class="toggle" style="margin-top:8px"><input type="checkbox" id="water-nudge" ${w.nudge ? "checked" : ""}> Nudge my phone if I'm under half by</label>
       <input id="water-time" type="time" class="code-input" style="width:140px" value="${esc(w.time)}" aria-label="Nudge time">
@@ -2053,7 +2053,7 @@ async function renderSettingsPage() {
     ${bodySensorsCard()}
     <h2>Sports</h2>
     <div class="card">
-      <p class="sub" style="margin:0 0 10px">What you're training for. Your daily extras and the coach follow this. Everything still goes through your kidney and pelvic-floor safety filter.</p>
+      <p class="sub" style="margin:0 0 10px">What you're training for. Your daily extras and the coach follow this. Everything still goes through your safety filter.</p>
       <div class="chips wrap">${s.sport_options.map((o) =>
         `<button type="button" class="chip${sports.has(o.id) ? " on" : ""}" data-act="sport" data-v="${esc(o.id)}" aria-pressed="${sports.has(o.id)}">${esc(o.label)}</button>`).join("")}</div>
       <label class="sub" for="season" style="display:block;margin-top:12px">Snow season starts (optional)</label>
@@ -2077,7 +2077,7 @@ async function renderSettingsPage() {
     </div>` : ""}
     <h2>Equipment</h2>
     <div class="card">
-      <p class="sub" style="margin:0 0 10px">Daily plans only use what's ticked. Barbell moves stay out of your plans for your kidney either way.</p>
+      <p class="sub" style="margin:0 0 10px">Daily plans only use what's ticked. Barbell moves stay out of your plans either way (safety filter).</p>
       <div class="chips wrap">${s.equipment_options.map((o) =>
         `<button type="button" class="chip${mine.has(o) ? " on" : ""}" data-act="equip" data-v="${esc(o)}" aria-pressed="${mine.has(o)}">${esc(o)}</button>`).join("")}</div>
     </div>
@@ -2311,11 +2311,11 @@ async function renderMindBody() {
     <h2>Qigong</h2>
     <div class="card">
       <h3>Guided Baduanjin session</h3>
-      <p class="sub">All eight moves in their kidney-safe form, read by your chosen voice with time to do each one, and the picture follows along. About 8 to 14 minutes depending on the pace you pick.</p>
+      <p class="sub">All eight moves in a gentler form, read by your chosen voice with time to do each one, and the picture follows along. About 8 to 14 minutes depending on the pace you pick.</p>
       <div class="chips wrap">${[[30, "30 s per move"], [45, "45 s per move"], [60, "60 s per move"]].map(([s, l]) =>
         `<button type="button" class="chip" data-act="qigong-start" data-v="${s}">${I.play}${l}</button>`).join("")}</div>
     </div>
-    <p class="small muted" style="margin-top:0">Baduanjin (eight pieces of brocade), adjusted for your kidney: head-only turns, hips square, folds only as far as is comfortable.</p>
+    <p class="small muted" style="margin-top:0">Baduanjin (eight pieces of brocade), in a gentler form: head-only turns, hips square, folds only as far as is comfortable.</p>
     ${m.qigong.map(mindCard).join("")}
     <h2>Yoga</h2>
     <div class="filters">
@@ -2374,7 +2374,7 @@ function renderLibraryResults() {
   }
   const ninjas = state.status?.ninjas;
   document.getElementById("lib-counts").innerHTML =
-    `${d.all.toLocaleString()} exercises · ${d.safe.toLocaleString()} safe for you · ${(d.all - d.safe).toLocaleString()} filtered out for your kidney, pelvic floor or core`
+    `${d.all.toLocaleString()} exercises · ${d.safe.toLocaleString()} safe for you · ${(d.all - d.safe).toLocaleString()} filtered out by your safety rules`
     + (ninjas ? `<br>API Ninjas: ${ninjas.exercises.toLocaleString()} collected so far (${ninjas.complete ? "all collected" : "still collecting in the background"})` : "");
   box.innerHTML = `<p><strong>${d.total.toLocaleString()} matches</strong></p>`
     + L.results.map(libraryCard).join("")
@@ -2681,7 +2681,7 @@ const actions = {
       state.report = null;
       refreshPlan().catch(() => {});
       render();
-      toast("Biofeedback session saved");
+      toast("Session readings saved");
     } catch (err) {
       toast(err.status === 400 ? "Enter at least one reading (and a date that isn't in the future)" : "Couldn't save the session");
       el.disabled = false;
@@ -2843,7 +2843,7 @@ const actions = {
   },
   "week-recap"() {
     // the coach writes it from your logged workouts, symptoms, Garmin data and the plan
-    state.coachDraft = "Write my weekly recap: what I did this week compared with the plan, how my kidney and pelvic floor "
+    state.coachDraft = "Write my weekly recap: what I did this week compared with the plan, how my symptom "
       + "scores trended, any personal bests, and the one or two things to change next week. Keep it short.";
     history.replaceState(null, "", "#coach");
     showTab("coach");

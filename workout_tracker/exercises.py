@@ -81,7 +81,7 @@ GUIDES = {
         "cues": [
             "Back flat against the wall, feet about shoulder-width and a step out from the wall.",
             "Slide down until your knees are near 90 degrees (stay higher if needed). Knees over ankles.",
-            "Keep breathing and keep the TVA zipped. Stand up if your left flank starts to pull.",
+            "Keep breathing and keep the TVA zipped. Stand up if your lower back or sides start to pull.",
         ],
     },
     "Banded Lateral Walks": {
