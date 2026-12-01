@@ -10,6 +10,7 @@ import ha
 
 _tz = {"value": None, "at": 0.0}
 SKIP_CALENDARS = ("holiday", "birthday")      # noisy for a "today" screen; add them under Calendars to include them
+MAX_EVENTS = 10
 
 
 def tzinfo():
@@ -121,9 +122,19 @@ def calendar_lines(today):
                 dt = datetime.datetime.fromisoformat(s["dateTime"]).astimezone(tz)
             except (KeyError, ValueError):
                 continue
-            if dt.date() != today:
+            if dt.date() > today:
                 continue
-            key, label, order = (title, dt), clock(dt), dt
+            if dt.date() < today:
+                # started on an earlier day and still going today (a trip, an overnight shift): "Until 3:00 PM"
+                try:
+                    ends = datetime.datetime.fromisoformat((e.get("end") or {})["dateTime"]).astimezone(tz)
+                except (KeyError, ValueError, TypeError):
+                    continue
+                if ends <= start:
+                    continue
+                key, label, order = (title, dt), f"Until {clock(ends)}" if ends < end else "All day", start
+            else:
+                key, label, order = (title, dt), clock(dt), dt
         if key in seen:                       # the same event on two calendars
             continue
         seen.add(key)
@@ -147,7 +158,9 @@ def today_section():
     events, errors = calendar_lines(today)
     if events:
         lines.append("")
-        lines += events
+        lines += events[:MAX_EVENTS]
+        if len(events) > MAX_EVENTS:            # a card on the TV has room for about this many
+            lines.append(f"+ {len(events) - MAX_EVENTS} more")
     elif errors:
         notes.append("calendar unavailable")
     else:
