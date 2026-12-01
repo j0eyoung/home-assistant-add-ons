@@ -56,6 +56,8 @@ jobs:
           - { addon: daily_briefing, image: ha-daily-briefing, arch: aarch64, runner: ubuntu-24.04-arm }
           - { addon: claude_chat, image: ha-claude-chat, arch: amd64, runner: ubuntu-24.04 }
           - { addon: claude_chat, image: ha-claude-chat, arch: aarch64, runner: ubuntu-24.04-arm }
+          - { addon: house_projects, image: ha-house-projects, arch: amd64, runner: ubuntu-24.04 }
+          - { addon: house_projects, image: ha-house-projects, arch: aarch64, runner: ubuntu-24.04-arm }
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4

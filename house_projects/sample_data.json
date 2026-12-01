@@ -1,0 +1,66 @@
+{
+  "format": "house-projects",
+  "version": 1,
+  "settings": {"premium_pct": 13, "tax_pct": 8},
+  "rooms": [
+    {
+      "name": "Sample: Living room",
+      "notes": "Brighter, less cable clutter, somewhere to put a drink.",
+      "items": [
+        {"name": "Ceiling fan with light, 44 in, matte black", "status": "measure", "source": "buy", "qty": 1, "price": 189.0,
+         "store": "Hardware store", "link": "https://example.com/fan-44",
+         "notes": "Low-profile if the ceiling is 8 ft.",
+         "measures": [{"what": "Ceiling height", "result": "", "done_on": null}],
+         "alternates": [{"name": "Ceiling fan with light, 52 in, matte black", "price": 239.0, "store": "Hardware store",
+                         "link": "https://example.com/fan-52", "notes": "Too big if the room is under 100 sq ft."}]},
+        {"name": "C-shaped side table, black metal", "status": "buy", "source": "buy", "qty": 1, "price": 44.69,
+         "store": "Hardware store", "link": "https://example.com/c-table", "notes": "Slides under the recliner arm."},
+        {"name": "Cord cover kit, 12 ft, black", "status": "bought", "source": "buy", "qty": 1, "price": 31.87,
+         "store": "Hardware store", "link": "", "notes": "", "status_date": "2026-11-20"},
+        {"name": "Floor lamp", "status": "dropped", "source": "buy", "qty": 1, "price": 79.0, "store": "Online",
+         "notes": "Kept the old one."}
+      ],
+      "measures": [{"what": "Is the ceiling box fan-rated?", "result": "", "done_on": null}],
+      "decisions": [
+        {"date": "2026-11-18", "text": "No coffee table: the room is too small. Side tables instead."},
+        {"date": "2026-11-19", "text": "Keep the smart bulbs; any new fixture takes standard E26 bulbs."}
+      ]
+    },
+    {
+      "name": "Sample: Kitchen",
+      "notes": "Matching stainless appliances and matte black hardware.",
+      "items": [
+        {"name": "Bar pulls, 3 in, matte black, 10 pack", "status": "buy", "source": "buy", "qty": 2, "price": 17.97,
+         "store": "Online", "link": "https://example.com/pulls", "notes": "19 doors."},
+        {"name": "Under-cabinet light strip kit", "status": "buy", "source": "buy", "qty": 3, "price": 27.99,
+         "store": "Big box store", "link": "", "notes": "One per run."},
+        {"name": "Over-the-range microwave, stainless", "status": "choose", "source": "buy", "qty": 1, "price": 229.0,
+         "store": "Appliance store", "link": "https://example.com/otr", "notes": "Auction first; new only as a fallback.",
+         "alternates": [{"name": "Used over-the-range microwave from the reuse store", "price": 84.0, "store": "Reuse store",
+                         "notes": "Waiting for the 40% off day."}]},
+        {"name": "Pendant light", "status": "ordered", "source": "gift", "qty": 1, "price": 60.0, "store": "",
+         "notes": "A birthday present; don't buy."}
+      ],
+      "measures": [
+        {"what": "Range opening width", "result": "30 in", "done_on": "2026-11-21"},
+        {"what": "Floor to the cabinet above the range", "result": "", "done_on": null}
+      ],
+      "decisions": [{"date": "2026-11-21", "text": "Counters and backsplash wait until next year."}]
+    },
+    {
+      "name": "Sample: Bathroom",
+      "items": [
+        {"name": "Medicine cabinet, 20 x 26 in, black frame", "status": "installed", "source": "buy", "qty": 1,
+         "price": 169.99, "paid": 131.39, "store": "Online", "notes": "Open box.", "status_date": "2026-11-25"},
+        {"name": "Silicone caulk, white", "status": "bought", "source": "have", "qty": 1, "price": 12.0,
+         "notes": "Already in the garage."}
+      ]
+    }
+  ],
+  "auctions": [
+    {"title": "Over-the-range microwave, stainless, new in box", "lot": "SAMPLE-1", "url": "https://example.com/lot/1",
+     "house": "Local auction", "room": "Sample: Kitchen", "for_item": "Over-the-range microwave, stainless",
+     "closes_at": "2026-12-03T14:00", "current_bid": 9, "max_bid": 90, "status": "watching",
+     "notes": "Pick up within 5 days."}
+  ]
+}
