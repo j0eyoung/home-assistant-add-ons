@@ -1,6 +1,7 @@
 """User settings in one small JSON file (rewritten only when the user saves)."""
 import json
 import os
+import re
 
 PATH = os.getenv("SETTINGS_PATH", "/config/ski_settings.json")
 
@@ -31,13 +32,39 @@ DEFAULTS = {
 }
 
 
+TIMES = ("arrive_by", "wake_time", "outlook_time")
+
+
+def _hhmm(v, default):
+    """'6:30' -> '06:30'. The scheduler compares times as text, so '6:30' would never come round."""
+    m = re.fullmatch(r"\s*(\d{1,2}):(\d{2})\s*", str(v or ""))
+    if m and int(m.group(1)) < 24 and int(m.group(2)) < 60:
+        return f"{int(m.group(1)):02d}:{m.group(2)}"
+    return default
+
+
 def load():
     s = json.loads(json.dumps(DEFAULTS))
     try:
         with open(PATH, encoding="utf-8") as f:
-            s.update(json.load(f))
+            saved = json.load(f)
+        if isinstance(saved, dict):
+            s.update(saved)
     except (OSError, ValueError):
         pass
+    for k in TIMES:
+        s[k] = _hhmm(s.get(k), DEFAULTS[k])
+    deps = [d for d in s.get("departures") or [] if isinstance(d, dict) and d.get("name")
+            and isinstance(d.get("lat"), (int, float)) and isinstance(d.get("lon"), (int, float))]
+    s["departures"] = deps or json.loads(json.dumps(DEFAULTS["departures"]))
+    # A number box left as text comes back as null (NaN): fall back rather than break leave times and upkeep
+    num = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool) and v == v
+    for k in ("buffer_min", "normal_temp_f"):
+        if not num(s.get(k)):
+            s[k] = DEFAULTS[k]
+    for k in ("wax_every_days", "tune_every_days"):
+        v = s.get(k) if isinstance(s.get(k), dict) else {}
+        s[k] = {eq: v[eq] if num(v.get(eq)) else DEFAULTS[k][eq] for eq in ("board", "ski")}
     return s
 
 

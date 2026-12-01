@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.12.1 - Only Home Assistant Can Change Things
+
+### 🐞 Fixes
+* **Settings typed by hand can't break the app.** A time saved as "6:30" instead of "06:30" never came round, so that morning's alarm or outlook didn't go out; it now counts. An empty list of starting points, or a number box left blank, used to break leave times and wax reminders; the app now falls back to its defaults.
+* **Dates are checked.** A ski day, a "going" day or a wax or tune with a date that isn't real (like February 30) is refused instead of saved.
+* **Resort ids are checked when the resort list is saved.** Letters, digits, `_` and `-` only, so an id can't reach outside the trail map folder or break a button on the page.
+
+### 🔧 Improvements
+* **Only Home Assistant's own pages can make changes.** Other add-ons on Home Assistant's internal network can still read forecasts and best days (the Daily Briefing does), but can no longer change settings, sign in to Garmin or Claude, or read your home location.
+* **Claude only reads what it's given.** The forecast summaries now run Claude with no tools and no Home Assistant access, and nothing is kept on disk after each answer.
+* The add-on no longer asks for Supervisor access it didn't use.
+
 ## 0.12.0 - Trail Map for Your Phone
 
 ### 🌟 Features

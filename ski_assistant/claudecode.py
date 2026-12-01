@@ -25,6 +25,8 @@ def binary():
 def _env():
     env = dict(os.environ, DISABLE_AUTOUPDATER="1", BROWSER="none", NO_COLOR="1")
     env.pop("ANTHROPIC_API_KEY", None)  # an API key would override the subscription login
+    env.pop("SUPERVISOR_TOKEN", None)   # the CLI never needs Home Assistant access
+    env.pop("HASSIO_TOKEN", None)
     if CONFIG_DIR:
         env["CLAUDE_CONFIG_DIR"] = CONFIG_DIR
     # A saved (possibly expired) Configuration-tab token beats the in-app login, so drop it once signed in
@@ -43,6 +45,8 @@ def status(max_age=600):
         try:
             env = dict(os.environ, NO_COLOR="1")
             env.pop("CLAUDE_CODE_OAUTH_TOKEN", None)
+            env.pop("SUPERVISOR_TOKEN", None)
+            env.pop("HASSIO_TOKEN", None)
             if CONFIG_DIR:
                 env["CLAUDE_CONFIG_DIR"] = CONFIG_DIR
             out = subprocess.run([binary(), "auth", "status"], capture_output=True, text=True, timeout=20,
@@ -150,13 +154,17 @@ def cancel_login():
 
 
 def run(prompt, timeout=300):
-    """One `claude -p` call. Returns (reply, error)."""
+    """One `claude -p` call. Returns (reply, error).
+
+    The prompt goes on stdin (no argv length limit, and the variadic --tools flag can't swallow it). Claude only
+    reads the JSON it is given, so it gets no tools at all and never asks; no transcript is kept (fewer eMMC
+    writes). Same setup as the Meal Planner."""
     if not binary():
         return None, "The Claude Code CLI isn't installed in this add-on."
     try:
-        # No stdin: otherwise the CLI waits for piped input and prints a warning instead of answering
-        result = subprocess.run([binary(), "-p", prompt], capture_output=True, text=True, check=True,
-                                timeout=timeout, stdin=subprocess.DEVNULL, env=_env())
+        result = subprocess.run([binary(), "-p", "--no-session-persistence", "--permission-mode", "dontAsk",
+                                 "--tools", ""], input=prompt, capture_output=True, text=True, check=True,
+                                timeout=timeout, env=_env())
         return result.stdout.strip(), None
     except subprocess.CalledProcessError as e:
         # The Claude CLI prints most errors to stdout; stderr is mostly warnings

@@ -1,13 +1,14 @@
 """API + single-page UI. Served through Home Assistant ingress on port 8099."""
 import datetime as dt
+import ipaddress
 import os
 from concurrent.futures import ThreadPoolExecutor
 from typing import List, Optional
 
-from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse, PlainTextResponse
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, field_validator
 
 import accuracy
 import advisor
@@ -31,9 +32,32 @@ import trailmap
 import transit
 import util
 
-app = FastAPI(title="Ski Assistant")
+app = FastAPI(title="Ski Assistant", docs_url=None, redoc_url=None, openapi_url=None)
 STATIC = os.path.join(os.path.dirname(__file__), "static")
 ALERT_IN = float(os.getenv("POWDER_ALERT_INCHES", "6"))
+
+# Inside Home Assistant only the ingress proxy (172.30.32.2, already logged in to HA) gets the whole app. Other
+# add-ons on the internal network (the Daily Briefing reads /api/best-days and /api/live) may only read
+# forecasts and rankings: no changes, no sign-ins, no settings (home location, entities) and no keys.
+# Outside Home Assistant (local development) everything is allowed.
+INGRESS = ipaddress.ip_address("172.30.32.2")
+HASSIO_NET = ipaddress.ip_network("172.30.32.0/23")
+PRIVATE_READS = ("/api/settings", "/api/garmin", "/api/claude", "/api/map", "/api/traffic", "/api/days")
+
+
+@app.middleware("http")
+async def _only_home_assistant(request: Request, call_next):
+    if os.getenv("SUPERVISOR_TOKEN"):
+        try:
+            ip = ipaddress.ip_address(request.client.host)
+        except Exception:
+            ip = None
+        path = request.url.path
+        reader = (ip is not None and ip in HASSIO_NET and request.method == "GET" and path.startswith("/api/")
+                  and not path.startswith(PRIVATE_READS) and "refresh" not in request.query_params)
+        if ip != INGRESS and not reader:
+            return JSONResponse({"detail": "Open Ski Assistant from Home Assistant."}, status_code=403)
+    return await call_next(request)
 
 
 @app.middleware("http")
@@ -222,18 +246,36 @@ def daily_snow(refresh: bool = False):
 
 
 # Season log
+def _iso_date(v):
+    """Dates are stored as text and compared as text, so only a real YYYY-MM-DD gets in."""
+    try:
+        return dt.date.fromisoformat(str(v).strip()[:10]).isoformat()
+    except ValueError:
+        raise ValueError("Dates look like 2026-12-05.")
+
+
 class Day(BaseModel):
     date: str
-    resort_id: str
+    resort_id: str = Field(max_length=100)
     equipment: str  # board | ski
-    vertical_ft: Optional[int] = None
-    notes: str = ""
+    vertical_ft: Optional[int] = Field(None, ge=0, le=1_000_000)
+    notes: str = Field("", max_length=2000)
+
+    @field_validator("date")
+    @classmethod
+    def check_date(cls, v):
+        return _iso_date(v)
 
 
 class Going(BaseModel):
     date: str
-    resort_id: str
+    resort_id: str = Field(max_length=100)
     skis: bool = False
+
+    @field_validator("date")
+    @classmethod
+    def check_date(cls, v):
+        return _iso_date(v)
 
 
 @app.post("/api/going")
@@ -340,6 +382,11 @@ class Service(BaseModel):
     equipment: str
     kind: str  # wax | tune
 
+    @field_validator("date")
+    @classmethod
+    def check_date(cls, v):
+        return _iso_date(v)
+
 
 @app.get("/api/gear")
 def gear_upkeep():
@@ -386,7 +433,7 @@ def claude_login():
 
 
 class LoginCode(BaseModel):
-    code: str
+    code: str = Field(max_length=500)
 
 
 @app.post("/api/claude/code")
