@@ -458,7 +458,7 @@ export class Chat {
     if (toolName === 'ExitPlanMode') return this.planApproval(input, opts.signal)
     if (READ_TOOLS.includes(toolName) || isReadOnlyMcp(toolName)) return { behavior: 'allow', updatedInput: input }
     if (this.unattended) return { behavior: 'deny', message: 'This is an unattended health check: read only, don’t change anything.' }
-    const always = alwaysKey(toolName)
+    const always = alwaysKey(toolName, input)
     if (this.allowAlways.has(always.key) && !isRestart(toolName, input)) return { behavior: 'allow', updatedInput: input }
 
     const id = randomUUID()
@@ -511,7 +511,7 @@ export class Chat {
       this.upsert({ ...it, status: 'denied' })
       p.resolve({ behavior: 'deny', message: reason?.trim() ? `The user said no: ${reason.trim()}` : 'The user said no to this. Ask what they would like instead.' })
     } else {
-      if (decision === 'always') this.allowAlways.add(alwaysKey(it.tool).key)
+      if (decision === 'always') this.allowAlways.add(alwaysKey(it.tool, it.input).key)
       this.upsert({ ...it, status: 'allowed' })
       p.resolve({ behavior: 'allow', updatedInput: p.input })
     }

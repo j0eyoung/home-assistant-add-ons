@@ -28,12 +28,12 @@ Settings › Account shows which sign-in is in use. Signing in on the page takes
 
 | Mode | What happens |
 |---|---|
-| Ask before edits | Reading never asks. File edits, commands and service calls each show a card. |
-| Edit automatically | File edits go ahead; commands and service calls still ask. |
+| Ask before edits | Reading your files and Home Assistant never asks. Opening a web page, searching the web, file edits, commands and service calls each show a card. |
+| Edit automatically | File edits go ahead; web pages, commands and service calls still ask. |
 | Plan mode | Claude looks around and writes a plan. You approve it before anything changes. |
 | Don't ask | Everything runs without asking. Use with care. |
 
-"Allow for this chat" on a card stops that kind of action from asking again in that chat. A restart always asks.
+"Allow for this chat" on a card stops that kind of action from asking again in that chat. For web pages it covers one website: allowing pages on home-assistant.io still asks before any other site. A restart always asks.
 
 ## Safety
 

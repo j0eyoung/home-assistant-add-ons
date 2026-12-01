@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { findLoginUrl, findToken, stripAnsi } from './auth.ts'
-import { isReadOnlyMcp, isRestart, describe, fromIngress, READ_TOOLS } from './policy.ts'
+import { isReadOnlyMcp, isRestart, describe, fromIngress, alwaysKey, READ_TOOLS } from './policy.ts'
 import { Chat, titleFrom } from './chat.ts'
 import { parseLog } from './ha.ts'
 import { asBlockquote, splitQuotes } from '../shared/types.ts'
@@ -135,6 +135,31 @@ test('quotes go out as blockquotes and come back apart', () => {
 
 test('reading a skill never asks', () => {
   assert.ok(READ_TOOLS.includes('Skill'))
+})
+
+test('opening a web page or searching the web asks, one website at a time', () => {
+  assert.ok(!READ_TOOLS.includes('WebFetch') && !READ_TOOLS.includes('WebSearch'))
+  const page = { url: 'https://www.home-assistant.io/integrations/zha/' }
+  assert.equal(describe('WebFetch', page).title, 'Claude wants to open a web page on www.home-assistant.io')
+  assert.match(describe('WebSearch', { query: 'zha pairing' }).title, /search the web for “zha pairing”/)
+  const ha = alwaysKey('WebFetch', page)
+  assert.equal(ha.label, 'Allow pages on www.home-assistant.io in this chat')
+  assert.notEqual(ha.key, alwaysKey('WebFetch', { url: 'https://attacker.example/?s=secret' }).key)
+  assert.equal(alwaysKey('WebSearch').key, 'WebSearch')
+})
+
+test('"Allow pages on a site" lets that site through and still asks for another', async () => {
+  const host = { emit() {}, statusChanged() {}, attention() {}, usage() {}, init() {} }
+  const chat = new Chat(host, { model: 'sonnet', effort: 'high', mode: 'default', persisted: false })
+  chat.allowAlways.add('WebFetch:www.home-assistant.io')
+  const ac = new AbortController()
+  const ok = await chat.canUseTool('WebFetch', { url: 'https://www.home-assistant.io/docs/' }, { signal: ac.signal } as any)
+  assert.equal(ok?.behavior, 'allow')
+  const other = chat.canUseTool('WebFetch', { url: 'https://attacker.example/?s=secret' }, { signal: ac.signal } as any)
+  await new Promise((r) => setImmediate(r))
+  assert.ok(chat.items.some((it) => it.kind === 'approval' && it.status === 'pending'), 'another website asks')
+  ac.abort()
+  await other
 })
 
 test('a health check chat refuses changes until the user replies in it', async () => {
