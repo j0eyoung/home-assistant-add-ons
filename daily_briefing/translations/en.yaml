@@ -29,8 +29,3 @@ configuration:
     description: >-
       The api_token of the Budget add-on, for the one-line money status. Leave empty to skip Money.
       Filled from the shared addon_secrets.json when blank.
-  api_key:
-    name: Work Tracker API key
-    description: >-
-      The api_key of the Work Tracker add-on, to list its tasks due today. Leave empty to skip them.
-      Filled from the shared addon_secrets.json when blank.
