@@ -87,6 +87,7 @@ const state = {
   week: null, weekOffset: 0, coachDraft: "", secondOpen: false, ck: null, ckEdit: false, snowOpen: false, snow: null,
   garmin: null, garminMsg: "", ha: null,
   cardioGarmin: [],   // today's watch activities ticked to log as today's cardio
+  cardioPeloton: [],  // today's Peloton rides ticked the same way
   trends: null, trendDays: 30, report: null, reportDays: 30, ski: null, skiOpen: false, skiVals: {}, ptForm: null, install: null,
   bio: null, bioForm: null, questions: null, qSuggest: null, body: null, bodyForm: null, waterHist: null, bodySensors: null, bodyMsg: "",
   voices: null, voice: "lessac", audio: null,
@@ -175,6 +176,8 @@ function loadPlan(plan) {
   state.extras = Object.keys(state.sets).filter((n) => !plan.strength.some((e) => e.name === n));
   const watch = (plan.garmin_acts?.cardio || []).map((a) => a.activity_id);
   state.cardioGarmin = store.get(`garmin-cardio-${plan.date}`, []).filter((id) => watch.includes(id));
+  const rides = (plan.peloton_rides || []).map((r) => r.ride_id);
+  state.cardioPeloton = store.get(`peloton-cardio-${plan.date}`, []).filter((id) => rides.includes(id));
   state.finish = { ...FINISH_DEFAULTS, ...store.get(finishKey(), {}) };
   if (plan.checkin && !store.get(finishKey(), null)) {   // start the finish sliders from this morning's check-in
     state.finish.kidney = plan.checkin.kidney;
@@ -463,6 +466,31 @@ function garminCardio(p) {
   </div>`;
 }
 
+// Rides your Peloton sent today: tick one and its minutes are logged with today's workout, with its power and cadence
+const clockTime = (iso) => {
+  const [h, m] = (iso || "").slice(11, 16).split(":").map(Number);
+  return Number.isNaN(h) || Number.isNaN(m) ? "" : `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h < 12 ? "am" : "pm"}`;
+};
+
+function pelotonRides(p) {
+  const rides = p.peloton_rides || [];
+  if (!rides.length) return "";
+  return `<div class="peloton-rides">
+    ${rides.map((r) => {
+      const on = state.cardioPeloton.includes(r.ride_id);
+      const bits = [r.name, r.avg_power_w != null ? `average ${r.avg_power_w} W` : "", r.avg_cadence_rpm != null ? `${r.avg_cadence_rpm} rpm` : "",
+        r.total_kj != null ? `${r.total_kj} kJ` : "", r.distance_km ? `${r.distance_km} km` : "",
+        r.avg_hr ? `average heart rate ${r.avg_hr}` : ""].filter(Boolean).join(" · ");
+      const at = clockTime(r.start);
+      return `<button type="button" class="check${on ? " on" : ""}" data-act="peloton-cardio" data-v="${esc(r.ride_id)}" aria-pressed="${on}">
+        <span class="box" aria-hidden="true"></span>
+        <span><span class="name">From your Peloton: ride${at ? ` at ${esc(at)}` : ""}, <span class="pen">${esc(fmtMinutes(r.minutes))}</span></span>
+          <span class="sub">${bits ? `${esc(bits)}. ` : ""}${on ? "These minutes are logged with today's workout." : "Tick to log these minutes with today's workout."}</span></span></button>`;
+    }).join("")}
+    <div class="small muted">Not a real ride? ${rides.map((r) => `<button type="button" class="btn link small" data-act="peloton-ignore" data-v="${esc(r.ride_id)}">Hide the ${esc(clockTime(r.start) || fmtMinutes(r.minutes))} ride</button>`).join(" ")}</div>
+  </div>`;
+}
+
 function snowCard(p) {
   if (p.snow_today && !state.snowOpen) {
     return `<div class="card"><strong>Snow day logged: ${esc(p.snow_today)}</strong>
@@ -530,6 +558,7 @@ function renderToday() {
       <p>${esc(cardioText)}</p>
       ${cardio.note ? `<div class="sub">Why this length: ${esc(cardio.note)}</div>` : ""}
       ${garminCardio(p)}
+      ${pelotonRides(p)}
     </div>
 
     ${p.cooldown?.cards?.length ? `<h2 class="sec"><span class="n">4</span>${esc(p.cooldown.title || "Cool-down")}<span class="meta">optional</span></h2>
@@ -678,6 +707,7 @@ async function completeWorkout(btn, session = 1) {
     rpe: Number(session === 2 ? state.finish.rpe2 : state.finish.rpe), pelvic_floor: Number(state.finish.pf),
     kidney: Number(state.finish.kidney), notes: session === 2 ? state.finish.notes2 : state.finish.notes,
     tracker: draftRows(), checks: state.checks, session, cardio_garmin_ids: session === 1 ? state.cardioGarmin : [],
+    cardio_peloton_ids: session === 1 ? state.cardioPeloton : [],
     date: state.plan.date,
   };
   try {
@@ -3102,6 +3132,21 @@ const actions = {
     store.set(`garmin-cardio-${state.plan.date}`, state.cardioGarmin);
     const box = $view.querySelector(".garmin-acts");
     if (box) box.outerHTML = garminCardio(state.plan); else render();
+  },
+  "peloton-cardio"(el) {
+    const id = el.dataset.v;
+    state.cardioPeloton = state.cardioPeloton.includes(id) ? state.cardioPeloton.filter((x) => x !== id) : [...state.cardioPeloton, id];
+    store.set(`peloton-cardio-${state.plan.date}`, state.cardioPeloton);
+    const box = $view.querySelector(".peloton-rides");
+    if (box) box.outerHTML = pelotonRides(state.plan); else render();
+  },
+  async "peloton-ignore"(el) {
+    if (!confirm("Hide this ride? It won't be offered as today's cardio.")) return;
+    try {
+      await api("api/peloton/rides/ignore", { method: "POST", body: JSON.stringify({ ids: [el.dataset.v] }) });
+      if (saveTimer) await saveDraft();
+      await refreshPlan();
+    } catch { toast("Couldn't save that"); }
   },
   "snow-sport"(el) { state.snow.sport = el.dataset.v; render(); },
   async "snow-save"(el) {

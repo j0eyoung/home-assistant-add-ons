@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.16.0 - Peloton Rides
+
+### 🌟 Features
+* **Rides from your Peloton.** The add-on can now take your Peloton bike's numbers when a ride ends: power, cadence, resistance, speed, distance and heart rate, second by second. Today shows the ride under the cardio section ("From your Peloton: ride at 6:15 am, 30 min", with its average watts, cadence and kJ). Tick it and those minutes are logged as today's cardio instead of the planned ones, and History shows the ride's power, cadence and output with that day's workout.
+* **Rides are sent to the add-on, not fetched.** Whatever reads the bike (for example a small board on the bike's data cable, a laptop script, or a Home Assistant automation) posts the ride to the add-on on port 8501, as JSON or as a CSV file. The add-on works out the ride's length, output (kJ), calories, distance and averages from the samples, and keeps the samples with the ride. Sending the same ride again updates it instead of adding a second one. The format, with two example files, is described at the top of `peloton.py`.
+* **"Hide this ride"** under a ride stops a test upload (or anything that isn't a real ride) being offered on Today.
+
+### 🔧 Improvements
+* If your watch recorded the same ride and you tick both, the ride counts once, with the Peloton's numbers, and the watch's copy isn't offered again.
+
 ## 0.15.0 - Progress Charts, Garmin Ski Days and Cardio, Logging Without a Connection
 
 ### 🌟 Features

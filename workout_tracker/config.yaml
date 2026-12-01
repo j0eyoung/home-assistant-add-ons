@@ -1,6 +1,6 @@
 name: "AI Workout Tracker"
 description: "Dynamic auto-regulating workout planner and tracker."
-version: "0.15.0"
+version: "0.16.0"
 slug: "ai_workout"
 image: "ghcr.io/j0eyoung/{arch}-ha-workout-tracker"
 arch:
@@ -57,4 +57,4 @@ schema:
 ports:
   8501/tcp: 8501
 ports_description:
-  8501/tcp: "Web UI and API (also used by Claude Terminal: /workout/today, /workout/log)"
+  8501/tcp: "Web UI and API (also used by Claude Terminal: /workout/today, /workout/log, and for Peloton ride uploads: /api/peloton/rides)"

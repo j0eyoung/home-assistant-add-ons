@@ -12,3 +12,7 @@ __pycache__/
 PRODUCT.md
 DESIGN.md
 .impeccable/
+
+# Tests and the Peloton upload samples stay out of the image
+tests/
+samples/
