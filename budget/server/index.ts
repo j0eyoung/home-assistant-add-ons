@@ -2,6 +2,7 @@ import crypto from 'node:crypto'
 import path from 'node:path'
 import express from 'express'
 import { aiAvailable, ask, categorizeWithAi, generateInsights, sortIntoCategory } from './ai.ts'
+import { homeAssistantStatus, refreshHomeAssistant, saveAlertSettings, sendTestAlert, startHomeAssistant } from './alerts.ts'
 import { safeToSpend, safeToSpendBrief } from './allowance.ts'
 import { briefingData, cachedBriefing, generateBriefing } from './briefing.ts'
 import { authStatus, loginState, logout, sendLoginCode, startLogin } from './claude.ts'
@@ -15,10 +16,15 @@ import { markPaidBack, matchDeposit, owedBrief, reimbursements, undoPaidBack } f
 import { exportCsv, yearReport } from './year.ts'
 import { syncHealth } from './health.ts'
 import { importPlan, planBrief, planDebtOrder, planReport, resetPlan, savePlan } from './plan.ts'
-import { addMonths, budgetRows, currentMonth, today } from './queries.ts'
+import { addMonths, budgetRows, currentMonth, setBudget, today } from './queries.ts'
 import { readReceipt } from './receipt.ts'
 import { CADENCES, clearRecurringOverride, detectRecurring, ignoredRecurring, setRecurringOverride } from './recurring.ts'
 import { claimSetupToken, disconnect, fetchOlderHistory, historyState, isConnected, syncSimpleFin } from './simplefin.ts'
+import {
+  addBill, deleteBill, dismissSuggestion, heldIn, markAllSetAside, markSetAside, parseBill, setHeldIn, undoSetAside, updateBill, yearlyBills, yearlyBrief,
+  yearlySuggestions,
+} from './yearly.ts'
+import type { BillInput } from './yearly.ts'
 
 const app = express()
 // Large enough for a CSV import of a few thousand rows or a receipt photo.
@@ -78,6 +84,8 @@ async function syncAndCategorize() {
   } catch (err: any) {
     result.errors.push(`AI categorization: ${err.message}`)
   }
+  // New numbers for the Home Assistant sensors, and any phone alerts they bring.
+  void refreshHomeAssistant()
   return { ...result, categorized }
 }
 
@@ -323,8 +331,19 @@ app.post('/api/categories/:id/sort', async (req, res) => {
   res.json(await sortIntoCategory(Number(req.params.id)))
 })
 
+// Body: track and/or rollover. Turning rollover on starts it this month (what's
+// left at the end of it carries into the next); off and on again starts afresh.
 app.patch('/api/categories/:id', (req, res) => {
-  if ('track' in req.body) db.prepare('UPDATE categories SET track = ? WHERE id = ?').run(req.body.track ? 1 : 0, Number(req.params.id))
+  const id = Number(req.params.id)
+  const category = db.prepare('SELECT kind, rollover FROM categories WHERE id = ?').get(id) as { kind: string; rollover: number } | undefined
+  if (!category) return res.status(404).json({ error: 'No such category' })
+  const body = req.body ?? {}
+  if ('rollover' in body && category.kind !== 'expense') return res.status(400).json({ error: 'Only spending categories can roll over.' })
+  if ('track' in body) db.prepare('UPDATE categories SET track = ? WHERE id = ?').run(body.track ? 1 : 0, id)
+  if ('rollover' in body) {
+    if (body.rollover && !category.rollover) db.prepare('UPDATE categories SET rollover = 1, rollover_from = ? WHERE id = ?').run(currentMonth(), id)
+    else if (!body.rollover) db.prepare('UPDATE categories SET rollover = 0, rollover_from = NULL WHERE id = ?').run(id)
+  }
   res.json({ ok: true })
 })
 
@@ -467,20 +486,21 @@ app.get('/api/budget', (req, res) => {
 })
 
 app.put('/api/budget/:categoryId', (req, res) => {
-  const amount = Number(req.body.amount) || 0
-  if (amount > 0) db.prepare('INSERT OR REPLACE INTO budgets (category_id, amount) VALUES (?, ?)').run(Number(req.params.categoryId), amount)
-  else db.prepare('DELETE FROM budgets WHERE category_id = ?').run(Number(req.params.categoryId))
+  const id = Number(req.params.categoryId)
+  if (!db.prepare('SELECT 1 FROM categories WHERE id = ?').get(id)) return res.status(404).json({ error: 'No such category' })
+  const amount = Number(req.body?.amount) || 0
+  if (amount >= 1e9) return res.status(400).json({ error: 'That target is too big.' })
+  setBudget(id, Math.round(amount * 100) / 100)
   res.json({ ok: true })
 })
 
 // Sets a target for every expense category that has none, from its 3-month
 // average rounded up to the next $10. Existing targets are left alone.
 app.post('/api/budget/fill', (req, res) => {
-  const put = db.prepare('INSERT OR REPLACE INTO budgets (category_id, amount) VALUES (?, ?)')
   let filled = 0
-  for (const r of budgetRows(String(req.body.month || currentMonth()))) {
+  for (const r of budgetRows(String(req.body?.month || currentMonth()))) {
     if (r.kind !== 'expense' || r.budget > 0 || r.avg3 <= 0) continue
-    put.run(r.id, Math.ceil(r.avg3 / 10) * 10)
+    setBudget(r.id, Math.ceil(r.avg3 / 10) * 10)
     filled++
   }
   res.json({ filled })
@@ -676,7 +696,9 @@ app.get('/api/summary', (_req, res) => {
     budgeted: expenses.reduce((s, r) => s + r.budget, 0),
     income: -rows.filter((r) => r.kind === 'income').reduce((s, r) => s + r.spent, 0) || 0,
     saved: -rows.filter((r) => r.kind === 'savings').reduce((s, r) => s + r.spent, 0) || 0,
-    overBudget: expenses.filter((r) => r.budget > 0 && r.spent > r.budget).map((r) => ({ category: r.name, spent: r.spent, budget: r.budget })),
+    // budget is the monthly target; with rollover on, over means over `available` (target plus carry).
+    overBudget: expenses.filter((r) => r.budget > 0 && r.spent > r.available)
+      .map((r) => ({ category: r.name, spent: r.spent, budget: r.budget, available: r.available, carry: r.carry })),
     accounts,
     recent: db.prepare(`
       SELECT t.date, COALESCE(t.merchant, t.name) AS description, t.amount, c.name AS category, a.name AS account
@@ -696,7 +718,107 @@ app.get('/api/summary', (_req, res) => {
     cardsDue: orNull(() => cardsDue().filter((c) => c.message)
       .map((c) => ({ name: c.name, due: c.due, lastDue: c.lastDue, status: c.status, lastPayment: c.lastPayment, message: c.message }))),
     owedToYou: orNull(owedBrief),
+    // Added in 0.9.0: yearly bills' set-aside this month, ones behind and ones due within 30 days.
+    yearlyBills: orNull(yearlyBrief),
   })
+})
+
+// ---- Yearly bills (Plan tab) ----
+
+const billId = (req: express.Request) => Number(req.params.id)
+const yearlyReport = () => ({ month: currentMonth(), held: heldIn(), bills: yearlyBills(), suggestions: yearlySuggestions() })
+
+app.get('/api/yearly', (_req, res) => {
+  res.json(yearlyReport())
+})
+
+// Body: {name, amount, due, months, saved?, match?}.
+app.post('/api/yearly', (req, res) => {
+  const parsed = parseBill(req.body)
+  if ('error' in parsed) return res.status(400).json({ error: parsed.error })
+  if ((db.prepare('SELECT COUNT(*) AS n FROM yearly_bills').get() as { n: number }).n >= 100) {
+    return res.status(400).json({ error: 'That is a lot of yearly bills. Remove some first.' })
+  }
+  addBill(parsed.value as BillInput)
+  void refreshHomeAssistant()
+  res.json(yearlyReport())
+})
+
+app.patch('/api/yearly/:id', (req, res) => {
+  const parsed = parseBill(req.body, true)
+  if ('error' in parsed) return res.status(400).json({ error: parsed.error })
+  if (!updateBill(billId(req), parsed.value)) return res.status(404).json({ error: 'No such bill' })
+  void refreshHomeAssistant()
+  res.json(yearlyReport())
+})
+
+app.delete('/api/yearly/:id', (req, res) => {
+  if (!deleteBill(billId(req))) return res.status(404).json({ error: 'No such bill' })
+  void refreshHomeAssistant()
+  res.json(yearlyReport())
+})
+
+// This month's share is set aside (adds it to what's saved, once a month).
+app.post('/api/yearly/:id/set-aside', (req, res) => {
+  const r = markSetAside(billId(req))
+  if (r === 'missing') return res.status(404).json({ error: 'No such bill' })
+  if (r === 'already') return res.status(400).json({ error: "This month's share is already set aside." })
+  void refreshHomeAssistant()
+  res.json(yearlyReport())
+})
+
+app.post('/api/yearly/:id/undo', (req, res) => {
+  if (!undoSetAside(billId(req))) return res.status(400).json({ error: "There's nothing set aside this month to undo." })
+  void refreshHomeAssistant()
+  res.json(yearlyReport())
+})
+
+app.post('/api/yearly/set-aside-all', (_req, res) => {
+  markAllSetAside()
+  void refreshHomeAssistant()
+  res.json(yearlyReport())
+})
+
+// Body: {key}. A suggested yearly bill that isn't one.
+app.post('/api/yearly/dismiss', (req, res) => {
+  if (typeof req.body?.key !== 'string' || !req.body.key) return res.status(400).json({ error: 'Missing key' })
+  dismissSuggestion(req.body.key)
+  res.json(yearlyReport())
+})
+
+// Body: {held: 'checking' | 'elsewhere'}: where the set-aside money stays.
+app.put('/api/yearly/settings', (req, res) => {
+  if (!['checking', 'elsewhere'].includes(req.body?.held)) return res.status(400).json({ error: 'held is checking or elsewhere' })
+  setHeldIn(req.body.held)
+  void refreshHomeAssistant()
+  res.json(yearlyReport())
+})
+
+// ---- Home Assistant sensors and phone alerts (Accounts tab) ----
+
+app.get('/api/homeassistant', async (_req, res) => {
+  res.json(await homeAssistantStatus())
+})
+
+// Body: {on?: {kind: boolean}, cardDays?, quiet?}.
+app.put('/api/homeassistant/alerts', async (req, res) => {
+  const error = saveAlertSettings(req.body ?? {})
+  if (error) return res.status(400).json({ error })
+  res.json(await homeAssistantStatus())
+})
+
+app.post('/api/homeassistant/test', async (_req, res) => {
+  try {
+    res.json({ ok: true, service: await sendTestAlert() })
+  } catch (err: any) {
+    res.status(400).json({ error: err.message })
+  }
+})
+
+// Sends the sensors and checks the alerts now (this also runs after each sync and every 30 minutes).
+app.post('/api/homeassistant/refresh', async (_req, res) => {
+  await refreshHomeAssistant()
+  res.json(await homeAssistantStatus())
 })
 
 app.get('/api/insights', (req, res) => {
@@ -788,3 +910,4 @@ async function startup() {
   }
 }
 startup()
+startHomeAssistant()

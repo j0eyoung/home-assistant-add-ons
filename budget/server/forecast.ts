@@ -4,6 +4,7 @@ import { cardsDue } from './debts.ts'
 import { loadPlan } from './plan.ts'
 import { today } from './queries.ts'
 import { CADENCES, detectRecurring, normalize } from './recurring.ts'
+import { yearlyForecast } from './yearly.ts'
 
 // "Until payday": where the checking account's balance goes between today and
 // the next paycheck, and whether it dips below the amount the user wants to
@@ -11,7 +12,8 @@ import { CADENCES, detectRecurring, normalize } from './recurring.ts'
 // account), card and loan payments from their due dates, and everyday spending
 // from this account's own pace over the last 60 days.
 
-export type ForecastItem = { date: string; label: string; amount: number; kind: 'bill' | 'card' | 'everyday' }
+// set-aside (0.9.0): money set aside for yearly bills, which isn't free before payday.
+export type ForecastItem = { date: string; label: string; amount: number; kind: 'bill' | 'card' | 'everyday' | 'set-aside' }
 export type Forecast = {
   account: { id: string; name: string }
   accounts: { id: string; name: string }[] // checking and savings accounts to pick from
@@ -103,11 +105,17 @@ export function forecast(): Forecast | null {
     items.push({ date, label: `${c.name} payment`, amount: round(amount), kind: 'card' })
   }
 
+  // Yearly bills: one due before payday comes out on its date, and money set
+  // aside for the rest stays put (see yearlyForecast). Their own charges in the
+  // recurring list are left to these lines.
+  const yearly = yearlyForecast(now, until)
+  items.push(...yearly.items)
+
   // Bills charged to this account, every time they come up before payday.
   const recurring = detectRecurring()
   const cards = items.filter((i) => i.kind === 'card')
   for (const r of recurring) {
-    if (r.stopped || r.accountId !== account.id) continue
+    if (r.stopped || r.accountId !== account.id || yearly.keys.has(r.key)) continue
     const step = CADENCES.find((c) => c.name === r.cadence)?.days ?? 30.44
     const amount = round(r.variable ? Math.max(r.amount, r.average) : r.amount)
     let at = dayNum(r.nextDate)
@@ -121,7 +129,7 @@ export function forecast(): Forecast | null {
 
   // Everyday spending from this account: what it spent in the last 60 days in
   // expense categories, leaving out loan payments, interest and the bills above.
-  const billKeys = new Set(recurring.map((r) => r.key))
+  const billKeys = new Set([...recurring.map((r) => r.key), ...yearly.keys])
   const spent = db.prepare(`
     SELECT COALESCE(l.merchant, l.name) AS label, l.amount FROM ledger l JOIN categories c ON c.id = l.category_id
     WHERE l.account_id = ? AND c.kind = 'expense' AND c.name NOT IN ('Debt Payments', 'Interest') AND l.amount > 0

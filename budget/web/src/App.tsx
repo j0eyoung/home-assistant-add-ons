@@ -6,6 +6,7 @@ import { Backups } from './Backups.tsx'
 import { CashFlow } from './CashFlow.tsx'
 import { CsvImport } from './CsvImport.tsx'
 import { DebtPage } from './Debt.tsx'
+import { HomeAssistant } from './HomeAssistant.tsx'
 import { Icon } from './Icon.tsx'
 import { PlanPage, PlanStrip } from './Plan.tsx'
 import { RecurringPage } from './Recurring.tsx'
@@ -279,6 +280,12 @@ function Budget({ month, onError }: PageProps & { month: string }) {
   }
   const save = (id: number, value: string) => run(() => api(`budget/${id}`, 'PUT', { amount: Number(value) || 0 }))
   const track = (id: number, on: boolean) => run(() => api(`categories/${id}`, 'PATCH', { track: on }))
+  const rollover = (r: BudgetRow, on: boolean) => run(async () => {
+    await api(`categories/${r.id}`, 'PATCH', { rollover: on })
+    setMessage(on
+      ? `${r.name} rolls over from ${monthLabel(thisMonth(), false)}: what's left at the end of the month carries into the next, and overspending comes off it.`
+      : `${r.name} no longer rolls over. Each month starts at its target.`)
+  })
   const fill = () => {
     if (!window.confirm('Set a target for every category that has none, from its 3-month average rounded up to the next $10? Existing targets stay as they are.')) return
     run(async () => {
@@ -292,7 +299,7 @@ function Budget({ month, onError }: PageProps & { month: string }) {
     <>
     <section>
       <div className="toolbar">
-        <span className="muted grow">Monthly targets apply to every month. Leave blank for no target.</span>
+        <span className="muted grow">Monthly targets apply to every month. Leave blank for no target. A category that rolls over carries what's left, or what was overspent, into the next month.</span>
         <button onClick={fill}>Fill empty targets from 3-month average</button>
         {!adding && <button onClick={() => { setAdding(true); setMessage('') }}>Add category</button>}
       </div>
@@ -303,23 +310,43 @@ function Budget({ month, onError }: PageProps & { month: string }) {
           <thead>
             <tr>
               <th>Category</th><th className="num">Monthly target</th><th className="num opt">3-mo avg</th><th className="num opt">Last month</th>
-              <th className="num">Spent</th><th className="num">Remaining</th><th className="track" title="Show a running total on the dashboard">On dashboard</th>
+              <th className="num">Spent</th><th className="num">Remaining</th><th className="roll">Roll over</th>
+              <th className="track" title="Show a running total on the dashboard">On dashboard</th>
             </tr>
           </thead>
           <tbody>
             {expenses.map((r) => (
               <tr key={r.id}>
-                <td>{r.name}</td>
+                <td>
+                  {r.name}
+                  <label className="hit only-narrow roll-narrow">
+                    <input type="checkbox" checked={Boolean(r.rollover)} onChange={(e) => rollover(r, e.target.checked)} />
+                    <span className="small">Roll over</span>
+                  </label>
+                </td>
                 <td className="num">
                   <input className="amount" type="number" min="0" step="10" defaultValue={r.budget || ''} key={r.budget}
+                    aria-label={`Monthly target for ${r.name}`}
                     placeholder={r.avg3 > 0 ? String(Math.ceil(r.avg3 / 10) * 10) : ''}
                     onBlur={(e) => Number(e.target.value || 0) !== r.budget && save(r.id, e.target.value)} />
                 </td>
                 <td className="num opt muted">{r.avg3 ? dollars(r.avg3) : '—'}</td>
                 <td className="num opt muted">{r.prev ? dollars(r.prev) : '—'}</td>
                 <td className="num">{money(r.spent)}</td>
-                <td className={`num ${r.budget && r.spent > r.budget ? 'over' : ''}`}>{r.budget ? money(r.budget - r.spent) : '—'}</td>
-                <td className="track"><input type="checkbox" checked={Boolean(r.track)} onChange={(e) => track(r.id, e.target.checked)} /></td>
+                <td className={`num ${r.budget && r.spent > r.available ? 'over' : ''}`}>
+                  {r.budget ? money(r.available - r.spent) : '—'}
+                  {r.budget > 0 && r.carry !== 0 && (
+                    <div className="muted carry">{r.carry > 0 ? `with +${dollars(r.carry)} rolled over` : `with ${dollars(-r.carry)} overspent before`}</div>
+                  )}
+                </td>
+                <td className="roll">
+                  <label className="hit">
+                    <input type="checkbox" checked={Boolean(r.rollover)} aria-label={`Roll over ${r.name}`} onChange={(e) => rollover(r, e.target.checked)} />
+                  </label>
+                </td>
+                <td className="track">
+                  <label className="hit"><input type="checkbox" checked={Boolean(r.track)} aria-label={`Show ${r.name} on the dashboard`} onChange={(e) => track(r.id, e.target.checked)} /></label>
+                </td>
               </tr>
             ))}
           </tbody>
@@ -331,6 +358,7 @@ function Budget({ month, onError }: PageProps & { month: string }) {
               <td className="num opt">{dollars(expenses.reduce((s, r) => s + r.prev, 0))}</td>
               <td className="num">{money(expenses.reduce((s, r) => s + r.spent, 0))}</td>
               <td />
+              <td className="roll" />
               <td className="track" />
             </tr>
           </tfoot>
@@ -605,6 +633,8 @@ function Accounts({ status, onError, onStatus }: PageProps & { status: Status | 
       ))}
 
       <ClaudeConnect onError={onError} onStatus={onStatus} />
+
+      <HomeAssistant onError={onError} />
 
       <Backups onError={onError} onDone={() => { load(); onStatus() }} />
 

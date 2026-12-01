@@ -2,9 +2,11 @@ import { db } from './db.ts'
 import { planReport } from './plan.ts'
 import { today } from './queries.ts'
 import { HABIT_CATEGORIES, detectRecurring, normalize } from './recurring.ts'
+import { yearlyMonthly } from './yearly.ts'
 
 // Weekly safe-to-spend: the plan's monthly spending limit, minus the regular
-// bills the app detects (mortgage, utilities, insurance, subscriptions), spread
+// bills the app detects (mortgage, utilities, insurance, subscriptions) and
+// this month's set-aside for yearly bills, spread
 // over the weeks. Bills don't count against the week; everything else in
 // spending does (loan payments excepted, as in the plan). Weeks run Monday to Sunday.
 
@@ -19,10 +21,15 @@ export function safeToSpend() {
   const basis = limit == null ? null : limit === plan.ceiling ? 'deadlines' : 'plan'
 
   // Gas, groceries and the like stay weekly spending even when they repeat.
+  // A yearly bill with money set aside for it counts as this month's set-aside
+  // instead of its recurring average, and its charge comes out of that money.
+  const yearly = yearlyMonthly()
   const bills = detectRecurring()
     .filter((b) => !b.stopped && b.category !== 'Debt Payments' && b.category !== 'Interest' && !HABIT_CATEGORIES.has(b.category))
+    .filter((b) => !yearly.keys.has(b.key))
     .map((b) => ({ key: b.key, merchant: b.merchant, category: b.category, monthly: Math.round(b.monthly) }))
-  const billKeys = new Set(bills.map((b) => b.key))
+    .concat(yearly.bills)
+  const billKeys = new Set([...bills.map((b) => b.key), ...yearly.keys])
   const fixed = bills.reduce((s, b) => s + b.monthly, 0)
 
   const date = today()

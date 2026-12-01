@@ -8,6 +8,7 @@ import { safeToSpendBrief } from './allowance.ts'
 import { planBrief } from './plan.ts'
 import { budgetRows, currentMonth, today } from './queries.ts'
 import { detectRecurring } from './recurring.ts'
+import { yearlyBrief } from './yearly.ts'
 
 // Daily "anything to flag today?" check, for the dashboard and the Daily
 // Briefing add-on. Generated once a day after the sync and cached.
@@ -28,8 +29,8 @@ export function briefingData() {
     spentThisMonth: Math.round(rows.reduce((s, r) => s + r.spent, 0)),
     budgetedThisMonth: rows.reduce((s, r) => s + r.budget, 0),
     overOrPacingOver: rows
-      .filter((r) => r.budget > 0 && r.spent > r.budget * Math.max(0.5, d / daysInMonth))
-      .map((r) => ({ category: r.name, spent: Math.round(r.spent), budget: r.budget })),
+      .filter((r) => r.budget > 0 && r.spent > r.available * Math.max(0.5, d / daysInMonth))
+      .map((r) => ({ category: r.name, spent: Math.round(r.spent), budget: r.available })),
     recentCharges: db.prepare(`
       SELECT l.date, COALESCE(l.merchant, l.name) AS merchant, l.amount, c.name AS category, a.name AS account
       FROM ledger l JOIN categories c ON c.id = l.category_id LEFT JOIN accounts a ON a.id = l.account_id
@@ -45,12 +46,22 @@ export function briefingData() {
     untilPayday: forecastBrief(),
     cardPayments: cardsDue().filter((c) => c.message).map((c) => c.message),
     owedToYou: owedBrief(),
+    yearlyBills: safeYearly(),
+  }
+}
+
+function safeYearly() {
+  try {
+    return yearlyBrief()
+  } catch (err: any) {
+    console.error('Yearly bills summary failed:', err.message)
+    return null
   }
 }
 
 export async function generateBriefing(): Promise<Briefing> {
   const data = briefingData()
-  const text = (await askClaude(`You write a short morning money check for one person. Using only the data below, list up to 4 things worth their attention today, one per line starting with "- ", plain text, specific dollar amounts. Worth flagging: unusually large recent charges, bills due in the next few days, price increases, categories over budget or pacing to go over (monthElapsed is the fraction of the month gone), broken account connections. From their payoff plan (plan): a bonus or third paycheck that just landed and the goal the plan sends it to (plan.windfalls), new charges in the last few days on the card they're paying off (plan.focus.recentCharges), and plan.warnings only if nothing more pressing. Weekly safe-to-spend (safeToSpend): how much is left of this week's spending money (bills excluded) and how many days are left; mention it when it's over or nearly gone. A card or loan payment that was missed or is due soon (cardPayments) is always worth flagging. Checking running low before payday (untilPayday.warning) is worth flagging. Money owed back to them (owedToYou) only when the oldest charge is more than 30 days old. Do not give investment advice. If nothing stands out, reply exactly: Nothing to flag today.
+  const text = (await askClaude(`You write a short morning money check for one person. Using only the data below, list up to 4 things worth their attention today, one per line starting with "- ", plain text, specific dollar amounts. Worth flagging: unusually large recent charges, bills due in the next few days, price increases, categories over budget or pacing to go over (monthElapsed is the fraction of the month gone), broken account connections. From their payoff plan (plan): a bonus or third paycheck that just landed and the goal the plan sends it to (plan.windfalls), new charges in the last few days on the card they're paying off (plan.focus.recentCharges), and plan.warnings only if nothing more pressing. Weekly safe-to-spend (safeToSpend): how much is left of this week's spending money (bills excluded) and how many days are left; mention it when it's over or nearly gone. A card or loan payment that was missed or is due soon (cardPayments) is always worth flagging. Checking running low before payday (untilPayday.warning) is worth flagging. Money owed back to them (owedToYou) only when the oldest charge is more than 30 days old. A yearly bill whose set-aside fund is behind (yearlyBills.behind), or one due within the next two weeks that isn't fully set aside (yearlyBills.dueSoon with short above 0). Do not give investment advice. If nothing stands out, reply exactly: Nothing to flag today.
 
 ${JSON.stringify(data)}`)).trim()
   const briefing = { date: data.date, text, createdAt: new Date().toISOString() }

@@ -31,6 +31,9 @@ export const config = {
   claudeOauthToken: pick('claude_code_oauth_token', 'CLAUDE_CODE_OAUTH_TOKEN'),
   claudeModel: pick('claude_model', 'CLAUDE_MODEL', 'sonnet'),
   apiToken: pick('api_token', 'API_TOKEN'),
+  // Phone alerts go to this Home Assistant notify service (e.g.
+  // mobile_app_pixel_9); blank = the only phone with the Home Assistant app.
+  notifyService: pick('notify_service', 'NOTIFY_SERVICE').trim().replace(/^notify\./, ''),
 }
 
 fs.mkdirSync(config.dataDir, { recursive: true })

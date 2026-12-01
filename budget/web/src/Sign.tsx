@@ -40,14 +40,15 @@ export function Sign({ month, rows, onOpenBudget }: { month: string; rows: Budge
     )
   }
   const expenses = rows.filter((r) => r.kind === 'expense')
+  // A category that rolls over has its target plus what earlier months left (available).
   const budgeted = expenses.filter((r) => r.budget > 0).sort((a, b) => {
     if ((a.spent > 0) !== (b.spent > 0)) return a.spent > 0 ? -1 : 1
-    return a.budget - a.spent - (b.budget - b.spent)
+    return a.available - a.spent - (b.available - b.spent)
   })
   const unbudgeted = expenses.filter((r) => r.budget <= 0 && r.spent > 0).sort((a, b) => b.spent - a.spent)
   const quiet = expenses.filter((r) => r.budget <= 0 && r.spent <= 0 && r.prev > 0)
 
-  const total = budgeted.reduce((s, r) => s + r.budget, 0)
+  const total = budgeted.reduce((s, r) => s + r.available, 0)
   const spentIn = budgeted.reduce((s, r) => s + r.spent, 0)
   const spentAll = expenses.reduce((s, r) => s + r.spent, 0)
   const prevAll = expenses.reduce((s, r) => s + r.prev, 0)
@@ -86,15 +87,19 @@ export function Sign({ month, rows, onOpenBudget }: { month: string; rows: Budge
       {budgeted.length > 0 && (
         <div className="sign-rows">
           {budgeted.map((r) => {
-            const over = r.spent > r.budget
+            const over = r.spent > r.available
             return (
               <div key={r.id} className={`sign-row ${over ? 'over' : ''} ${r.spent <= 0 ? 'idle' : ''}`}>
                 <div className="sign-line">
                   <b>{over && <span className="diamond" aria-hidden="true" />}{r.name}</b>
-                  <strong>{over ? `${dollars(r.spent - r.budget)} over` : dollars(r.budget - r.spent)}</strong>
+                  <strong>{over ? `${dollars(r.spent - r.available)} over` : dollars(r.available - r.spent)}</strong>
                 </div>
-                <div className="sign-meta"><span>{dollars(r.spent)} of {dollars(r.budget)}</span>{trend(r)}</div>
-                <PaceRule used={r.spent / r.budget} at={at} />
+                <div className="sign-meta">
+                  <span>{dollars(r.spent)} of {dollars(r.available)}</span>
+                  {r.carry !== 0 && <span>{r.carry > 0 ? `+${dollars(r.carry)} rolled over` : `${dollars(-r.carry)} overspent before`}</span>}
+                  {trend(r)}
+                </div>
+                <PaceRule used={r.available > 0 ? r.spent / r.available : 1} at={at} />
               </div>
             )
           })}

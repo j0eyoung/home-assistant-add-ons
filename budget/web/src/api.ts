@@ -66,7 +66,12 @@ export const pref = {
 }
 
 export type Category = { id: number; name: string; kind: 'expense' | 'income' | 'savings' | 'transfer' | 'reimbursable'; track?: number }
-export type BudgetRow = Category & { budget: number; spent: number; prev: number; avg3: number; track: number }
+// rollover: unspent budget carries into next month since rolloverFrom; carry is
+// what earlier months left (negative = overspent); available = budget + carry.
+export type BudgetRow = Category & {
+  budget: number; spent: number; prev: number; avg3: number; track: number
+  rollover: number; rolloverFrom: string | null; carry: number; available: number
+}
 export type OwedBrief = { total: number; count: number; oldest: string | null }
 export type Status = {
   connected: boolean

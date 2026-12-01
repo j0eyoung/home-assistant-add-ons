@@ -114,6 +114,8 @@ button:hover:not(:disabled) { background: var(--surface-2); border-color: var(--
 button:active:not(:disabled) { transform: translateY(1px); }
 button:disabled { opacity: 0.5; cursor: default; }
 input, select { padding: 8px 10px; min-height: 40px; }
+/* A long account name in a picker mustn't widen the page on a phone. */
+select, input[type='file'] { max-width: 100%; }
 input:focus, select:focus, textarea:focus { outline: none; border-color: var(--sign); box-shadow: 0 0 0 3px var(--select); }
 input::placeholder, textarea::placeholder { color: var(--ink-3); }
 input[type='checkbox'] { width: 18px; height: 18px; min-height: 0; accent-color: var(--sign); }
@@ -515,6 +517,8 @@ table.form-table { width: auto; max-width: 100%; }
   table { font-size: 15px; }
   th, td { padding: 8px 4px; }
   input.amount { width: 80px; }
+  /* A manual account's balance (-18250.40) needs a little more room. */
+  .account input.amount { width: 112px; }
   input.small { width: 64px; }
 
   .segmented { flex: 1 0 100%; }
@@ -609,3 +613,51 @@ details.notice[open] .sum-toggle { display: none; }
 /* A caution line in running text: ink words, drawn icon in construction orange. */
 .caution { display: flex; align-items: flex-start; gap: 8px; font-size: 14px; }
 .caution .icon { color: var(--orange-ink); margin-top: 2px; }
+
+/* 0.9.0: rollover, yearly bills and Home Assistant. New touch controls get
+   44px hit areas; checkboxes sit in a label that is the hit area. */
+.block { display: block; }
+label.hit { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; gap: 8px; cursor: pointer; }
+label.hit.check-row { display: flex; justify-content: flex-start; align-items: flex-start; padding: 10px 0; }
+label.hit.check-row input { margin-top: 3px; flex: none; }
+label.hit.only-narrow { display: none; }
+th.roll, td.roll { width: 84px; text-align: center; }
+td.num .carry { white-space: normal; font-size: 13px; }
+.status.warn { border-color: var(--orange-ink); color: var(--orange-ink); }
+
+.yb button, .yb select, .yb input, .ha button, .ha input, .budget-table input.amount { min-height: 44px; }
+.yb button.mini { min-width: 44px; }
+.yb-month {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px;
+  padding: 12px 14px; margin: 4px 0 12px; border-radius: var(--radius-sm); background: var(--surface-2); border: 1px solid var(--rule);
+}
+.yb-bill { border-top: 1px solid var(--rule); padding: 12px 0; }
+.yb-top { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; }
+.yb-top strong { font-size: 17px; }
+.yb .bar { max-width: 440px; }
+.yb-share { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; margin: 8px 0 4px; max-width: 640px; }
+.yb-share .icon { color: var(--good); }
+.yb-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.yb .caution { margin: 8px 0 0; }
+.yb-form { margin: 0 0 12px; padding: 12px 14px; border: 1px solid var(--rule-strong); border-radius: var(--radius-sm); background: var(--surface-2); }
+.yb-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px 16px; margin-bottom: 8px; }
+.yb-fields label { flex-direction: column; align-items: stretch; gap: 4px; font-size: 14px; color: var(--ink-2); }
+.yb-fields input, .yb-fields select, .yb-fields input.amount { width: 100%; color: var(--ink); }
+.yb-suggest { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding: 10px 0; border-top: 1px solid var(--rule); }
+
+.ha-state { display: flex; align-items: flex-start; gap: 8px; }
+/* A long unbroken name in a caution or status line wraps instead of widening the page. */
+.caution > span, .ha-state > span, .yb-share > span, .yb-month > span { min-width: 0; overflow-wrap: break-word; }
+.ha-state .icon { margin-top: 3px; color: var(--blue-text); }
+.ha-state .icon-check { color: var(--good); }
+.ha label.small { flex-wrap: wrap; }
+.alert-kinds { border-top: 1px solid var(--rule); }
+.alert-kind { border-bottom: 1px solid var(--rule); }
+.alert-now { margin: -4px 0 10px 26px; padding: 0; list-style: none; font-size: 14px; }
+.alert-now li { overflow-wrap: break-word; }
+.ha p.notice.good, .ha p.caution { margin-top: 4px; }
+
+@media (max-width: 800px) {
+  th.roll, td.roll { display: none; }
+  label.hit.only-narrow { display: flex; justify-content: flex-start; min-height: 44px; }
+}

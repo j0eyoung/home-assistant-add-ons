@@ -136,6 +136,41 @@ CREATE TABLE IF NOT EXISTS meta (
   key TEXT PRIMARY KEY,
   value TEXT
 );
+-- Yearly and other irregular bills (insurance, registration, annual
+-- subscriptions) with money set aside for them month by month. due is the next
+-- due date; months is how often it comes (12 = yearly); saved is what's set
+-- aside so far; match is the normalized store name its charges show as (see
+-- server/recurring.ts normalize), or null. marked_month/marked_amount: the last
+-- "set aside this month" tap, so it can be undone. See server/yearly.ts.
+CREATE TABLE IF NOT EXISTS yearly_bills (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL,
+  amount REAL NOT NULL,
+  due TEXT NOT NULL,
+  months INTEGER NOT NULL DEFAULT 12,
+  saved REAL NOT NULL DEFAULT 0,
+  match TEXT,
+  marked_month TEXT,
+  marked_amount REAL,
+  created_at TEXT
+);
+-- Monthly targets as they changed: the amount from that month on. A category's
+-- first change also records the amount before it under month '0000-00'. Budget
+-- rollover reads it so a new target doesn't rewrite earlier months' leftovers.
+CREATE TABLE IF NOT EXISTS budget_history (
+  category_id INTEGER NOT NULL,
+  month TEXT NOT NULL,
+  amount REAL NOT NULL,
+  PRIMARY KEY (category_id, month)
+);
+-- Phone alerts already sent (see server/alerts.ts), so a restart doesn't send
+-- them again. Not part of backups: restoring one mustn't resend old alerts.
+CREATE TABLE IF NOT EXISTS alert_log (
+  key TEXT PRIMARY KEY,
+  kind TEXT NOT NULL,
+  day TEXT NOT NULL,
+  sent_at TEXT NOT NULL
+);
 `)
 
 function addColumn(table: string, column: string, definition: string): boolean {
@@ -163,6 +198,10 @@ addColumn('accounts', 'autopay', 'INTEGER NOT NULL DEFAULT 0')
 // On a Reimbursable charge: the deposit that paid it back, or 'manual' when
 // the money came some way the app can't see. See server/reimburse.ts.
 addColumn('transactions', 'repaid_by', 'TEXT')
+// Budget rollover: unspent budget carries into next month and overspending
+// takes it away, counted from rollover_from (YYYY-MM, the month it was turned on).
+addColumn('categories', 'rollover', 'INTEGER NOT NULL DEFAULT 0')
+addColumn('categories', 'rollover_from', 'TEXT')
 
 // The Transactions tab's "To review" queue: posted transactions from the last
 // REVIEW_DAYS whose category is a guess (the AI's, or only the default 'Other')
@@ -297,7 +336,8 @@ export function listBackups() {
 // old to have keep their defaults. The SimpleFIN link (secrets.db) and the
 // Claude sign-in are untouched. The data being replaced is saved first as
 // before-restore.db, which the nightly rotation leaves alone.
-const DATA_TABLES = ['accounts', 'categories', 'transactions', 'splits', 'recurring_overrides', 'budgets', 'rules', 'balance_snapshots', 'insights', 'meta']
+const DATA_TABLES = ['accounts', 'categories', 'transactions', 'splits', 'recurring_overrides', 'budgets', 'rules', 'balance_snapshots', 'insights', 'meta',
+  'yearly_bills', 'budget_history']
 export function restoreBackup(name: string): void {
   if (!backupFiles().includes(name)) throw new Error('No such backup')
   const file = path.join(config.backupDir, name)
@@ -354,6 +394,7 @@ transactions(id, account_id, date, name, merchant, amount, pending, category_id,
 splits(id, transaction_id, amount, category_id)  parts of a split transaction.
 accounts(id, source, org_name, name, type, balance, available, currency, balance_date, apr, min_payment, in_plan, promo_apr, promo_end, due_day, autopay)
   type is depository | credit | loan | investment | other. balance is signed: negative means money owed (credit cards, loans, mortgage). apr is percent; promo_apr applies until promo_end. due_day is the day of the month a payment is due; autopay 1 = the bank pays it automatically.
-categories(id, name, kind, track)  kind is expense | income | savings | transfer | reimbursable. Only kind='expense' counts as spending. 'savings' is pre-tax 401k/HSA contributions and investment activity (dividends, sweeps) inside investment accounts. 'reimbursable' (the Reimbursable category) is charges someone will pay back and the deposits that paid them back; it counts as neither spending nor income.
+categories(id, name, kind, track, rollover, rollover_from)  kind is expense | income | savings | transfer | reimbursable. Only kind='expense' counts as spending. 'savings' is pre-tax 401k/HSA contributions and investment activity (dividends, sweeps) inside investment accounts. 'reimbursable' (the Reimbursable category) is charges someone will pay back and the deposits that paid them back; it counts as neither spending nor income. rollover 1 = unspent budget carries into the next month (overspending reduces it), counted from the month rollover_from.
 budgets(category_id, amount)  monthly target per category.
+yearly_bills(id, name, amount, due, months, saved)  yearly or irregular bills with money set aside monthly: amount per bill, due = next due date, months = how often (12 yearly), saved = set aside so far.
 balance_snapshots(date, account_id, balance)  one row per account per day synced (signed like accounts.balance).`

@@ -4,6 +4,7 @@ import type { Context, Goal, GoalItem, Income, MonthRow, Plan, PlanEvent, PlanSt
 import { api, dollars, money, monthLabel } from './api.ts'
 import type { Status } from './api.ts'
 import { Icon } from './Icon.tsx'
+import { YearlyBills } from './YearlyBills.tsx'
 
 // Shapes from server/plan.ts (planReport).
 type GoalStatus = Goal & {
@@ -262,6 +263,8 @@ export function PlanPage({ status, onError }: { status: Status | null; onError: 
           <GoalTable goals={savingsGoals} projection={projection} report={report} onTarget={(id, by) => setGoal(id, { by })} />
         </section>
       )}
+
+      <YearlyBills onError={onError} />
 
       {goals.filter((g) => g.items.length > 0).map((g) => (
         <CostItems key={g.id} goal={g} onChange={(i, patch) => updateItem(g.id, i, patch)} />

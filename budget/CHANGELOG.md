@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.9.0 - Phone Alerts, Yearly Bills and Rollover
+
+### 🌟 Features
+* **Home Assistant sensors.** Budget now keeps five sensors in Home Assistant for dashboards and automations: what's left before payday, this week's safe-to-spend, the next card payment (date, amount, account), how many money alerts there are, and this month's set-aside for yearly bills. They update after each sync and every 30 minutes.
+* **Phone alerts.** Budget can tell your phone when checking may run low before payday, a card or loan payment is due soon (not on autopay, not paid yet) or was missed, a category goes over its budget, this week's spending money is used up, or a yearly bill's fund falls behind. Switch each one on or off in Accounts → Home Assistant, choose how many days ahead to warn about card payments, and send a test alert. Each alert goes out once (a card payment due soon: once a day until it's paid), a restart doesn't send it again, and alerts that come up overnight wait until 8 am. It goes to the only phone with the Home Assistant app, or to the one you name in the new `notify_service` option.
+* **Yearly bills, set aside monthly.** Car insurance, registration, annual subscriptions and other bills that don't come every month get their own list in the Plan tab. Each one shows what to set aside this month (what's still needed divided by the months left before it's due), how much is set aside so far, and whether it's on track, behind or fully set aside. Tap **Set aside** when you've put the month's share away (or **Set aside all**), and Undo if you didn't.
+* **Suggestions from your charges.** Yearly and every-few-months charges the Recurring tab already finds show up under the list with the amount and date from your bank. Add one (and check the amount first) or wave it off with **Not a yearly bill**. Nothing is added on its own.
+* **Budget rollover.** Turn on **Roll over** for a category in the Budget tab and what's left at the end of the month carries into the next, while overspending comes off it. The dashboard and the Budget tab show the carried amount under the category, and over budget counts it.
+
+### 🔧 Improvements
+* Money set aside for yearly bills isn't treated as free: weekly safe-to-spend counts this month's set-aside like a bill, and Until payday holds back what's set aside so far (unless you say the money moves to another account) plus this month's share. A yearly bill due before payday comes out on its due date.
+* A yearly bill's own charge comes out of its set-aside money instead of the week's spending, and the Recurring tab's copy of it isn't counted twice.
+* Changing a category's monthly target no longer changes what earlier months rolled over.
+* The morning check and the summary for other add-ons also mention a yearly bill fund that's behind or a yearly bill due soon that isn't fully set aside.
+
+### 🐞 Fixes
+* On a phone, the bank-file import's account picker no longer makes the Accounts page scroll sideways when an account has a long name, and a manual account's balance field is wide enough to show the whole amount.
+
 ## 0.8.4 - Right Day in the Evening, Safer Exports
 
 ### 🐞 Fixes

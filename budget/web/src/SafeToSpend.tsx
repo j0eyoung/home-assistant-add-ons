@@ -57,7 +57,7 @@ export function SafeToSpend({ onError, onOpenPlan }: { onError: (m: string) => v
         <summary>How it's worked out</summary>
         <p className="small">
           {s.basis === 'deadlines' ? `Spending under ${dollars(s.limit)}/mo makes every payoff date in your plan.` : `Your plan's spending is ${dollars(s.limit)}/mo.`}{' '}
-          Regular bills take {dollars(s.fixed)} of that, leaving {dollars(s.monthly)}/mo, or {dollars(s.weekly)} a week, for everything else. Bills and loan payments
+          Regular bills{s.bills.some((b) => b.key.startsWith('yearly-')) ? " and this month's set-aside for yearly bills" : ''} take {dollars(s.fixed)} of that, leaving {dollars(s.monthly)}/mo, or {dollars(s.weekly)} a week, for everything else. Bills and loan payments
           don't count against the week; mark a charge as recurring (or not) in the Recurring tab to move it.
         </p>
         <div className="allowance-cols">

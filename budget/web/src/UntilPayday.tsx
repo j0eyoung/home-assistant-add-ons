@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { api, dollars, money, shortDate } from './api.ts'
+import { api, dollars, money, shortDate, todayLocal } from './api.ts'
 
 type Forecast = {
   account: { id: string; name: string }
@@ -8,7 +8,7 @@ type Forecast = {
   payday: string | null
   paydaySource: 'plan' | 'deposits' | null
   until: string
-  items: { date: string; label: string; amount: number; kind: 'bill' | 'card' | 'everyday' }[]
+  items: { date: string; label: string; amount: number; kind: 'bill' | 'card' | 'everyday' | 'set-aside' }[]
   everydayPerDay: number
   low: { amount: number; date: string }
   threshold: number
@@ -39,7 +39,8 @@ export function UntilPayday({ onError }: { onError: (m: string) => void }) {
   }
   const low = f.warning != null
   const lines = f.items
-  const payments = lines.filter((i) => i.kind !== 'everyday')
+  const payments = lines.filter((i) => i.kind === 'bill' || i.kind === 'card')
+  const setAside = lines.filter((i) => i.kind === 'set-aside').reduce((s, i) => s + i.amount, 0)
   return (
     <section className={`service ${low ? 'caution-panel' : ''}`}>
       <h2>Until payday{f.payday ? `, ${shortDate(f.payday)}` : ''}</h2>
@@ -52,6 +53,7 @@ export function UntilPayday({ onError }: { onError: (m: string) => void }) {
         {payments.length
           ? `${payments.length} ${payments.length === 1 ? 'bill or payment' : 'bills and payments'} (${money(payments.reduce((s, i) => s + i.amount, 0))}) before payday.`
           : 'No bills before payday.'}
+        {setAside > 0 ? ` ${money(setAside)} stays set aside for yearly bills.` : ''}
       </p>
       {low && <p className="small strong-line">Below the {dollars(f.threshold)} you want to keep there.</p>}
       {f.notes.map((n) => <p className="small" key={n}>{n}</p>)}
@@ -59,13 +61,14 @@ export function UntilPayday({ onError }: { onError: (m: string) => void }) {
         <summary>What comes out</summary>
         {lines.length ? lines.map((i, n) => (
           <div className="line" key={n}>
-            <span>{i.label}<span className="small"> · {i.kind === 'everyday' ? `until ${shortDate(i.date)}` : shortDate(i.date)}</span></span>
+            <span>{i.label}<span className="small"> · {i.kind === 'everyday' ? `until ${shortDate(i.date)}` : i.kind === 'set-aside' ? (i.date <= todayLocal() ? 'held back now' : `held back from ${shortDate(i.date)}`) : shortDate(i.date)}</span></span>
             <span>{money(i.amount)}</span>
           </div>
         )) : <p className="small">Nothing expected.</p>}
         <p className="small">
           Bills are the regular ones charged to this account; card and loan payments come from their due dates in the Debt tab
           {f.paydaySource === 'deposits' ? '; payday is worked out from your paychecks (set it in Plan to be exact)' : ''}.
+          {setAside > 0 ? ' Money set aside for yearly bills (Plan tab) is held back too.' : ''}
         </p>
       </details>
       <details>
