@@ -33,7 +33,7 @@ from starlette.staticfiles import StaticFiles
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from terminal import (alerts, backtest, cache, collector, config, data, exits, gains, ideas, journal,  # noqa: E402
+from terminal import (alerts, backtest, cache, collector, config, data, exits, gains, ideas, journal, limits,  # noqa: E402
                       pin, predictions, prefs, profile, sources, store, stream, tools, watchlists)
 from terminal import indicators as ind  # noqa: E402
 from terminal.brokers import OrderRequest, connect_all  # noqa: E402
@@ -836,6 +836,9 @@ def order_preview_api(p, b, pp):
                 warnings.append(f"You hold {have:g}: selling {req.qty:g} also opens a short of {req.qty - have:g}.")
         except Exception:
             pass
+    over = limits.problem(req, unit, _held_qty(br.name, req.symbol)) if limits.on() else None
+    if over:
+        warnings.insert(0, over.replace(" Nothing was sent.", " Submit will be refused."))
     if config.LIVE:
         warnings.append("LIVE account: this uses real money.")
     elif live:
@@ -860,6 +863,14 @@ def _risk_per_share(req: OrderRequest, unit, after) -> float | None:
     return amt or (unit * pct / 100 if unit and pct else None)
 
 
+def _held_qty(name: str, symbol: str) -> float | None:
+    """The position held in `symbol` on that broker (negative = short, 0 = none), or None when it can't say."""
+    try:
+        return float((held(name, symbol) or {}).get("qty") or 0)
+    except Exception:
+        return None
+
+
 def order_submit_api(p, b, pp):
     if not b.get("confirm"):
         return fail("Order not confirmed")
@@ -870,6 +881,12 @@ def order_submit_api(p, b, pp):
     br = broker(b.get("broker"), strict=True)
     if not checked and live_session(br):  # a live IB Gateway login while the add-on is set to paper
         pin.check(b.get("pin"))
+    if limits.on():
+        ref = req.limit_price or req.stop_price or b.get("ref") or (
+            (quotes([req.symbol]).get(req.symbol) or {}).get("last") if not req.is_option else None)
+        over = limits.problem(req, ref, _held_qty(br.name, req.symbol))
+        if over:
+            raise ValueError(over)
     oid = br.submit_order(req)
     forget("acct:"); forget("pos:")
     note = ""

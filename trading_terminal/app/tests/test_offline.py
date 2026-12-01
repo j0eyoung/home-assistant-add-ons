@@ -126,6 +126,83 @@ def test_named_broker_missing_never_falls_back():
     assert not other.sent
 
 
+
+# ---------- hard order-size limits ----------
+class HoldingBroker(FakeBroker):
+    def __init__(self, holdings, **kw):
+        super().__init__(**kw)
+        self.holdings = holdings
+
+    def positions(self):
+        return [{"symbol": s, "qty": q} for s, q in self.holdings.items()]
+
+
+def test_no_limit_by_default():
+    fake = FakeBroker()
+    use(fake)
+    assert config.MAX_ORDER_VALUE == 0 and config.MAX_ORDER_SHARES == 0
+    assert server.order_submit_api({}, order(broker="Fake", qty=1000, price=500), {})["id"] == "ID1"
+
+
+def test_order_over_the_value_limit_is_refused(monkeypatch):
+    monkeypatch.setattr(config, "MAX_ORDER_VALUE", 5000.0)
+    fake = FakeBroker()
+    use(fake)
+    with pytest.raises(ValueError, match=r"about \$10,000, over your limit of \$5,000"):
+        server.order_submit_api({}, order(broker="Fake", qty=100, price=100), {})
+    assert not fake.sent
+    p = server.order_preview_api({}, order(broker="Fake", qty=100, price=100), {})
+    assert "over your limit" in p["warnings"][0]
+    assert server.order_submit_api({}, order(broker="Fake", qty=40, price=100), {})["id"] == "ID1"
+
+
+def test_order_over_the_share_limit_is_refused(monkeypatch):
+    monkeypatch.setattr(config, "MAX_ORDER_SHARES", 50.0)
+    fake = FakeBroker()
+    use(fake)
+    with pytest.raises(ValueError, match="over your limit of 50 shares"):
+        server.order_submit_api({}, order(broker="Fake", qty=51), {})
+    assert not fake.sent
+
+
+def test_option_contracts_count_100_shares_of_value(monkeypatch):
+    monkeypatch.setattr(config, "MAX_ORDER_VALUE", 1000.0)
+    fake = FakeBroker()
+    use(fake)
+    with pytest.raises(ValueError, match="over your limit"):
+        server.order_submit_api({}, order(broker="Fake", symbol="AAPL260116C00200000", qty=1, price=12.5), {})
+    assert not fake.sent
+
+
+def test_selling_what_you_hold_is_never_stopped(monkeypatch):
+    monkeypatch.setattr(config, "MAX_ORDER_VALUE", 1000.0)
+    monkeypatch.setattr(config, "MAX_ORDER_SHARES", 10.0)
+    fake = HoldingBroker({"AAPL": 500})
+    use(fake)
+    assert server.order_submit_api({}, order(broker="Fake", side="sell", qty=500, price=100), {})["id"] == "ID1"
+    with pytest.raises(ValueError, match="over your limit"):   # more than held opens a short: limited
+        server.order_submit_api({}, order(broker="Fake", side="sell", qty=501, price=100), {})
+    short = HoldingBroker({"TSLA": -20}, name="Short")
+    use(short)
+    assert server.order_submit_api({}, order(broker="Short", symbol="TSLA", qty=20, price=300), {})["id"] == "ID1"
+
+
+def test_a_value_limit_needs_a_price(monkeypatch):
+    monkeypatch.setattr(config, "MAX_ORDER_VALUE", 1000.0)
+    monkeypatch.setattr(server, "quotes", lambda syms: {})
+    fake = FakeBroker()
+    use(fake)
+    with pytest.raises(ValueError, match="no price to check it against"):
+        server.order_submit_api({}, order(broker="Fake", type="market", price=None, ref=None), {})
+    assert not fake.sent
+
+
+def test_limit_options_ignore_junk(monkeypatch):
+    for raw, want in (("", 0.0), ("0", 0.0), ("-5", 0.0), ("abc", 0.0), ("nan", 0.0), ("inf", 0.0), ("2500", 2500.0)):
+        monkeypatch.setenv("MAX_ORDER_VALUE", raw)
+        assert config._limit("MAX_ORDER_VALUE") == want, raw
+
+
 def test_live_mode_always_needs_the_pin(monkeypatch):
     monkeypatch.setattr(config, "LIVE", True)
     fake = FakeBroker()

@@ -8,6 +8,7 @@
 * **Settings shows the right version** instead of always saying 0.1.0.
 
 ### 🔧 Improvements
+* **Opening a web page or searching the web now asks first.** Anything Claude puts in a page address or a search leaves your house, so a web page or log line that tells Claude to "send this to …" can no longer carry a password out without you seeing it. The card shows the website or the search words. "Allow for this chat" covers one website at a time: allowing home-assistant.io still asks before any other site.
 * **Replies can't dress up as the page.** A reply can no longer carry its own styling, forms or page classes, so text Claude read somewhere can't hide or restyle the approval buttons. Pictures in a reply show as a link you can open, so the page never loads an outside address on its own.
 * **Only Home Assistant's page can drive the add-on.** Programs running inside the add-on itself can no longer answer approval cards or send messages through it; only the page Home Assistant serves can.
 * The phone notification setting only keeps a plain notify service name.

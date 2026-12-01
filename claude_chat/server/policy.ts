@@ -1,13 +1,26 @@
 // Which tool calls need the user's OK, and how an approval card describes them.
-// Reading never asks; changing files, calling services, restarting and running
-// commands always do (unless the chat's mode or an "allow for this chat" says otherwise).
+// Reading files and Home Assistant never asks; opening a web page, searching the web,
+// changing files, calling services, restarting and running commands do (unless the chat's
+// mode or an "allow for this chat" says otherwise).
 
 export const EDIT_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit'])
 
 // Built-in tools that only read. Claude Code already allows most of these;
 // listing them keeps reads outside the working folder (/share, /addon_configs) quiet too.
 // Skill only loads a skill's instructions (such as the bundled Home Assistant best practices).
-export const READ_TOOLS = ['Read', 'Glob', 'Grep', 'LS', 'TodoWrite', 'WebSearch', 'WebFetch', 'ToolSearch', 'ListMcpResourcesTool', 'ReadMcpResourceTool', 'Skill']
+export const READ_TOOLS = ['Read', 'Glob', 'Grep', 'LS', 'TodoWrite', 'ToolSearch', 'ListMcpResourcesTool', 'ReadMcpResourceTool', 'Skill']
+
+// The web asks: anything Claude puts in an address or a search goes out of the house, so a page or log
+// line that tells Claude to "send this to ..." can't quietly carry a password with it.
+export const WEB_TOOLS = new Set(['WebFetch', 'WebSearch'])
+
+function hostOf(url: unknown): string {
+  try {
+    return new URL(String(url ?? '')).hostname.toLowerCase()
+  } catch {
+    return ''
+  }
+}
 
 const MCP_WRITE = /(call|set|create|update|delete|remove|restart|reload|rename|enable|disable|toggle|turn|trigger|fire|install|uninstall|write|save|execute|run|start|stop|backup|restore|edit|add|assign|import|apply|move|reset|purge|send|notify)/i
 const MCP_READ = /(get|list|search|find|read|fetch|describe|overview|history|logbook|trace|check|render|status|info|state|statistics|logs|query|show|summar|evaluate|explain|count|validate)/i
@@ -71,6 +84,13 @@ export function describe(toolName: string, input: any, sdkTitle?: string): { tit
         : undefined
     return { title: sdkTitle || 'Claude wants to run a command', risk }
   }
+  if (toolName === 'WebFetch') {
+    const host = hostOf(input?.url)
+    return { title: `Claude wants to open a web page on ${host || 'the web'}`, risk: 'Whatever is in the page address goes to that website.' }
+  }
+  if (toolName === 'WebSearch') {
+    return { title: `Claude wants to search the web for “${String(input?.query ?? '')}”`, risk: 'The search words go to the search service.' }
+  }
   if (toolName.startsWith('mcp__')) {
     const [, server, ...rest] = toolName.split('__')
     const action = rest.join('__').replace(/^ha_/, '').replace(/_/g, ' ')
@@ -81,8 +101,14 @@ export function describe(toolName: string, input: any, sdkTitle?: string): { tit
 }
 
 // The key "Allow for this chat" remembers, and the button text for it.
-export function alwaysKey(toolName: string): { key: string; label: string } {
+export function alwaysKey(toolName: string, input?: any): { key: string; label: string } {
   if (EDIT_TOOLS.has(toolName)) return { key: 'edits', label: 'Allow file edits in this chat' }
+  // One website at a time: allowing home-assistant.io doesn't open the door to every other site
+  if (toolName === 'WebFetch') {
+    const host = hostOf(input?.url)
+    return { key: `WebFetch:${host}`, label: host ? `Allow pages on ${host} in this chat` : 'Allow this web page in this chat' }
+  }
+  if (toolName === 'WebSearch') return { key: 'WebSearch', label: 'Allow web searches in this chat' }
   if (toolName === 'Bash') return { key: 'Bash', label: 'Allow commands in this chat' }
   if (toolName.startsWith('mcp__')) {
     const action = toolName.split('__').slice(2).join(' ').replace(/^ha_/, '').replace(/_/g, ' ')

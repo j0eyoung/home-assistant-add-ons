@@ -33,6 +33,10 @@ options:
   ui: new
   # Forgot your trade PIN? Turn this on, restart the add-on, then turn it off again.
   reset_trade_pin: false
+  # Hard limits per order, checked before anything is sent: dollars, and shares (or option contracts).
+  # 0 = no limit. Selling shares you hold (or buying back a short) is never stopped.
+  max_order_value: 0
+  max_order_shares: 0
   watchlist: SPY,QQQ,AAPL,MSFT,NVDA,AMZN,GOOGL,META,TSLA,JPM
   ibkr_enabled: false
   # The IB Gateway add-on from this repository (hostname shown on its Info tab). Leave ibkr_port
@@ -49,6 +53,8 @@ schema:
   ai_choice: list(auto|claude_code|claude|gemini)
   ui: list(new|classic)
   reset_trade_pin: bool
+  max_order_value: float?
+  max_order_shares: float?
   alpaca_paper_api_key: password?
   alpaca_paper_secret_key: password?
   alpaca_live_api_key: password?
