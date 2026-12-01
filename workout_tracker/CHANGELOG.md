@@ -11,6 +11,7 @@
 ### 🔧 Improvements
 * **Long names fit a phone screen.** A very long exercise name, coach message, meditation title or PT exercise used to push the page sideways on a phone, so you had to scroll left and right. They now wrap inside their card.
 * **Only real entity names reach Home Assistant.** The add-on now only asks Home Assistant about names that look like real entities (like `sensor.withings_weight` or `person.joe`), so a mistyped or odd value can never reach anything else in Home Assistant.
+* Updated the add-on's web server libraries, which clears a set of published security advisories.
 
 ## 0.16.1 - General Wording
 
