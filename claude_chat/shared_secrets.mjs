@@ -4,6 +4,7 @@
 // Configuration tab always wins; only blank options are filled. Everything it does is
 // printed to the add-on log so a missing or broken file is easy to spot.
 import { existsSync, readFileSync, writeFileSync, renameSync } from 'node:fs'
+import { pathToFileURL } from 'node:url'
 
 const OPTIONS = '/data/options.json'
 const CANDIDATES = ['/homeassistant/addon_secrets.json', '/config/addon_secrets.json']
@@ -13,12 +14,20 @@ const KEYS = ['claude_code_oauth_token']
 
 const blank = (v) => v === '' || v === null || v === undefined
 
+// Why a file couldn't be read, without the text of the file: JSON.parse's message can
+// quote the characters around the mistake, which may be the start of a token.
+export function readProblem(e) {
+  if (!(e instanceof SyntaxError)) return e?.code || 'unreadable'
+  const at = String(e.message).match(/line \d+ column \d+|position \d+/)
+  return `not valid JSON${at ? ` (${at[0]})` : ''}`
+}
+
 function main() {
   let opts
   try {
     opts = JSON.parse(readFileSync(OPTIONS, 'utf8'))
   } catch (e) {
-    console.log(`shared_secrets: cannot read ${OPTIONS}: ${e.message}`)
+    console.log(`shared_secrets: cannot read ${OPTIONS}: ${readProblem(e)}`)
     return
   }
   let shared
@@ -28,7 +37,7 @@ function main() {
     try {
       shared = JSON.parse(readFileSync(path, 'utf8').replace(/^﻿/, ''))
     } catch (e) {
-      console.log(`shared_secrets: ${path} is not valid JSON (${e.message}). Check for a trailing comma or a missing quote.`)
+      console.log(`shared_secrets: ${path} is ${readProblem(e)}. Check for a trailing comma or a missing quote.`)
       return
     }
     found = path
@@ -49,11 +58,12 @@ function main() {
       writeFileSync(OPTIONS + '.tmp', JSON.stringify(opts))
       renameSync(OPTIONS + '.tmp', OPTIONS)
     } catch (e) {
-      console.log(`shared_secrets: could not write ${OPTIONS}: ${e.message}`)
+      console.log(`shared_secrets: could not write ${OPTIONS}: ${e.code || 'write failed'}`)
       return
     }
   }
   console.log(`shared_secrets: read ${found} (${Object.keys(shared).length} keys); filled ${filled.length}: ` + (filled.sort().join(', ') || 'nothing (all already set or blank)'))
 }
 
-main()
+// Run at start-up (node shared_secrets.mjs); importing it, as the tests do, runs nothing.
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main()

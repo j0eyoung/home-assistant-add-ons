@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.2.2 - Approvals You Meant
+
+### 🐞 Fixes
+* **Typing can't approve a change by accident.** When an approval card popped up while you were typing, the keyboard jumped to Allow, so the next space or Enter approved it. The card now only takes the keyboard when nothing else has it.
+* **Rebooting or shutting down the machine always asks.** Rebooting or shutting down the Home Assistant machine, and stopping or rebuilding Home Assistant, now get their own approval card with a clear warning every time, even after "Allow for this chat", like a restart already did.
+* **Settings shows the right version** instead of always saying 0.1.0.
+
+### 🔧 Improvements
+* **Replies can't dress up as the page.** A reply can no longer carry its own styling, forms or page classes, so text Claude read somewhere can't hide or restyle the approval buttons. Pictures in a reply show as a link you can open, so the page never loads an outside address on its own.
+* **Only Home Assistant's page can drive the add-on.** Programs running inside the add-on itself can no longer answer approval cards or send messages through it; only the page Home Assistant serves can.
+* The phone notification setting only keeps a plain notify service name.
+* Your keys stay out of the add-on log when `addon_secrets.json` has a typo.
+
 ## 0.2.1 - Chats Stay Put
 
 ### 🐞 Fixes

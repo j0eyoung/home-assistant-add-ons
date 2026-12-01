@@ -1,10 +1,12 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { findLoginUrl, findToken, stripAnsi } from './auth.ts'
-import { isReadOnlyMcp, isRestart, describe, READ_TOOLS } from './policy.ts'
+import { isReadOnlyMcp, isRestart, describe, fromIngress, READ_TOOLS } from './policy.ts'
 import { Chat, titleFrom } from './chat.ts'
 import { parseLog } from './ha.ts'
 import { asBlockquote, splitQuotes } from '../shared/types.ts'
+import path from 'node:path'
+import { pathToFileURL } from 'node:url'
 
 const ESC = '\x1b'
 const URL = 'https://claude.ai/oauth/authorize?code=true&client_id=abc&response_type=code&redirect_uri=https%3A%2F%2Fconsole.anthropic.com%2Foauth%2Fcode%2Fcallback&scope=user%3Ainference&code_challenge=xyz&state=s123'
@@ -55,6 +57,54 @@ test('restarts are recognised', () => {
   assert.equal(isRestart('mcp__home-assistant__ha_call_service', { domain: 'homeassistant', service: 'restart' }), true)
   assert.equal(isRestart('mcp__home-assistant__ha_call_service', { domain: 'light', service: 'turn_on' }), false)
   assert.match(describe('Bash', { command: 'ha core restart' }).title, /restart Home Assistant/)
+})
+
+test('rebooting or shutting down the machine counts as a restart', () => {
+  assert.equal(isRestart('mcp__home-assistant__ha_call_service', { domain: 'hassio', service: 'host_reboot' }), true)
+  assert.equal(isRestart('mcp__home-assistant__ha_call_service', { domain: 'hassio', service: 'host_shutdown' }), true)
+  assert.equal(isRestart('mcp__home-assistant__ha_call_service', { domain: 'hassio', service: 'addon_restart', service_data: { addon: 'core_mosquitto' } }), false)
+  assert.equal(isRestart('Bash', { command: 'curl -X POST -H "Authorization: Bearer $SUPERVISOR_TOKEN" http://supervisor/core/stop' }), true)
+  assert.equal(isRestart('Bash', { command: 'curl -X POST http://supervisor/core/api/services/hassio/host_reboot' }), true)
+  assert.equal(isRestart('Bash', { command: 'ha core rebuild' }), true)
+  assert.match(describe('mcp__home-assistant__ha_call_service', { domain: 'hassio', service: 'host_shutdown' }).title, /shut down the Home Assistant machine/)
+  assert.match(describe('Bash', { command: 'ha core restart' }).title, /restart Home Assistant$/)
+})
+
+test('a restart still asks after "Allow for this chat"', async () => {
+  const host = { emit() {}, statusChanged() {}, attention() {}, usage() {}, init() {} }
+  const chat = new Chat(host, { model: 'sonnet', effort: 'high', mode: 'default', persisted: false })
+  chat.allowAlways.add('mcp__home-assistant__ha_call_service')
+  const ac = new AbortController()
+  const light = await chat.canUseTool('mcp__home-assistant__ha_call_service', { domain: 'light', service: 'turn_on' }, { signal: ac.signal } as any)
+  assert.equal(light?.behavior, 'allow')
+  const reboot = chat.canUseTool('mcp__home-assistant__ha_call_service', { domain: 'hassio', service: 'host_reboot' }, { signal: ac.signal } as any)
+  await new Promise((r) => setImmediate(r))
+  assert.ok(chat.items.some((it) => it.kind === 'approval' && it.status === 'pending'), 'the reboot asks')
+  ac.abort()
+  await reboot
+})
+
+test('on Home Assistant only the ingress proxy gets in', () => {
+  assert.equal(fromIngress('172.30.32.2', true), true)
+  assert.equal(fromIngress('::ffff:172.30.32.2', true), true)
+  for (const other of ['127.0.0.1', '::1', '::ffff:127.0.0.1', '172.30.33.4', '172.30.32.20', '', undefined]) assert.equal(fromIngress(other, true), false, String(other))
+  assert.equal(fromIngress('192.168.1.20', false), true, 'a development copy is open')
+})
+
+test('a broken secrets file is reported without its contents', async () => {
+  const { readProblem } = await import(pathToFileURL(path.resolve('shared_secrets.mjs')).href)
+  for (const text of ['{"claude_code_oauth_token": sk-ant-oat01-SECRETVALUE}', '{"a": "x",\n"claude_code_oauth_token": "sk-ant-oat01-SECRETVALUE",}']) {
+    let err: unknown
+    try {
+      JSON.parse(text)
+    } catch (e) {
+      err = e
+    }
+    const said = readProblem(err)
+    assert.match(said, /^not valid JSON/)
+    assert.doesNotMatch(said, /sk-ant|SECRET/)
+  }
+  assert.match(readProblem({ code: 'ENOENT' }), /ENOENT/)
 })
 
 test('chat titles are whole', () => {
