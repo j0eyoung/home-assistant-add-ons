@@ -9,6 +9,7 @@
 ### 🔧 Improvements
 * **Long meal names fit their card.** A meal name with a very long word used to be cut off at the edge of the card on a phone; it now wraps.
 * **Recipe pictures are only fetched from the internet.** A picture link that came with an imported recipe is now checked the same way the recipe link itself is, so it can never point the add-on at Home Assistant or another device on your home network.
+* Updated the add-on's web server libraries, which clears a set of published security advisories.
 
 ## 0.3.0 - Recipe Card Redesign
 
