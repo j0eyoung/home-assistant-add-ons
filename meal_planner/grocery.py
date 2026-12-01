@@ -258,7 +258,7 @@ def parse_quick(text):
     qty, unit = 0.0, ""
     m = re.match(r"^(.*?)\s*[x×]\s*(\d+(?:\.\d+)?)$", t, re.I)          # 'milk x2'
     if m and m.group(1):
-        t, qty = m.group(1), float(m.group(2))
+        t, qty = m.group(1), to_qty(m.group(2))         # to_qty: an absurd count (x99999...) counts as none
     m = re.match(rf"^{_QTY}\s*(.*)$", t, re.I)
     if m and m.group(2):
         q = m.group(1).lower()

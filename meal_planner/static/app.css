@@ -37,6 +37,7 @@ body {
   margin: 0; background: var(--paper); color: var(--ink);
   font: 16px/1.45 var(--sans); padding-bottom: calc(var(--tabs-h) + 24px);
   -webkit-tap-highlight-color: transparent; font-variant-numeric: tabular-nums;
+  overflow-wrap: break-word;   /* a long unbroken name wraps inside its card instead of being cut off */
 }
 body.has-sheet, body.cooking { overflow: hidden; }
 ::selection { background: color-mix(in srgb, var(--tomato) 28%, transparent); }
@@ -190,7 +191,7 @@ input[type=checkbox] { width: 22px; height: 22px; min-height: 0; accent-color: v
 }
 .meal-body { grid-area: body; padding: 12px 14px 4px 12px; min-width: 0; }
 .meal h3 { font-size: 19px; line-height: 1.22; }
-.meal-name { background: none; border: 0; padding: 0; font: inherit; text-align: left; cursor: pointer; color: inherit; }
+.meal-name { background: none; border: 0; padding: 0; font: inherit; text-align: left; cursor: pointer; color: inherit; overflow-wrap: break-word; max-width: 100%; }
 .meta { display: flex; flex-wrap: wrap; column-gap: 12px; row-gap: 2px; color: var(--ink-2); font-size: 14px; margin-top: 5px; }
 .meta > * { display: inline-flex; align-items: center; gap: 4px; }
 .meta .ic { width: 16px; height: 16px; }
