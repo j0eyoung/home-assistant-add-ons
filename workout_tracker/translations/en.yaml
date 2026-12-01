@@ -8,7 +8,7 @@ configuration:
     name: Equipment you have
     description: >-
       The daily plan adds extra exercises from the Exercise Library that use only this
-      equipment. Barbell moves are always left out for your kidney.
+      equipment. Barbell moves are always left out by the safety rules.
   api_ninjas_key:
     name: API Ninjas key
     description: >-

@@ -1,8 +1,8 @@
 """Lets the coach change today's plan, safely.
 
 The coach (a headless Claude CLI that cannot run tools) may end a reply with a fenced `plan-changes` block. The app
-never trusts it: every change is checked here against the exercise library and the safety rules, shown to Joe as
-Apply / No thanks, and only then saved for that day. Recovery days (kidney flank above 5) stay recovery days."""
+never trusts it: every change is checked here against the exercise library and the safety rules, shown to the user as
+Apply / No thanks, and only then saved for that day. Recovery days (symptom score 1 above 5) stay recovery days."""
 import datetime
 import difflib
 import json
@@ -16,7 +16,7 @@ MAX_CHANGES = 6
 KEEP_DAYS = 14
 
 INSTRUCTIONS = (
-    "CHANGING TODAY'S PLAN: you may propose changes, and Joe will be asked to approve them. To do so, end your reply with "
+    "CHANGING TODAY'S PLAN: you may propose changes, and the user will be asked to approve them. To do so, end your reply with "
     'one fenced block exactly like this (use only the operations you need):\n'
     '```plan-changes\n{"changes": [{"op": "add", "name": "Exercise name", "why": "short reason"}, '
     '{"op": "remove", "name": "Exercise name in today\'s plan"}, '
@@ -46,7 +46,7 @@ def extract(reply, pattern=BLOCK):
         return clean, None
 
 
-# --- A 4-week block: the coach plans every day of the next four weeks, Joe applies it in one tap --------------
+# --- A 4-week block: the coach plans every day of the next four weeks, the user applies it in one tap ---------
 
 PLAN_BLOCK = re.compile(r"```\s*plan-block\s*(\{.*?\})\s*```", re.S)
 ASKS_FOR_BLOCK = re.compile(r"\b(4|four)[- ]?weeks?\b|\bblock\b|\bmonth\b|\bnext few weeks\b|\bmesocycle\b", re.I)
@@ -57,7 +57,7 @@ def block_instructions(today):
     import planner
     this_monday = planner.monday(today)
     return (
-        "PLANNING A 4-WEEK BLOCK: when Joe asks for a plan for the next few weeks, you may end your reply with one fenced "
+        "PLANNING A 4-WEEK BLOCK: when the user asks for a plan for the next few weeks, you may end your reply with one fenced "
         "block like this instead of plan-changes:\n"
         '```plan-block\n{"start": "YYYY-MM-DD", "goal": "one line: what these four weeks build toward", "weeks": [\n'
         ' {"phase": "Base", "focus": "one short line for the week", "days": ["strength:legs", "strength:core", '
@@ -70,7 +70,7 @@ def block_instructions(today):
         "Every week keeps at least one rest or recovery day and at most 5 strength days. phase is Base, Build, Build+ or "
         "Easy week: include at least one Easy week (usually the last) and never two Build+ weeks in a row. bike = Peloton, "
         "row = water rower: while one is locked its days are walked instead. The exercises, sets and weights are still "
-        "picked each day from his morning check-in, and a high kidney score still turns any day into recovery, so plan "
+        "picked each day from their morning check-in, and a high symptom score 1 still turns any day into recovery, so plan "
         "the shape of the weeks, not the exercises. Explain the plan briefly in your reply."
     )
 
@@ -242,7 +242,7 @@ def validate(data, plan, by_name, equipment):
             if not e:
                 rejected.append(f"'{op.get('name')}' isn't in the exercise library.")
             elif not e["safe"]:
-                rejected.append(f"{e['name']} is filtered out for your kidney or pelvic floor.")
+                rejected.append(f"{e['name']} is filtered out by your safety rules.")
             elif e["equipment"] not in equipment:
                 rejected.append(f"{e['name']} needs {e['equipment']}, which isn't in your equipment list.")
             elif recovery and "mobility" not in e["goal_tags"]:
@@ -421,12 +421,12 @@ def context(plan, entries, equipment, goals, per_tag=10):
     """Today's plan and a short list of safe exercises the coach may propose (names must match exactly)."""
     equipment = set(equipment or []) | {"bodyweight"}
     safe = [e for e in entries if e["safe"] and e["equipment"] in equipment and e["images"]]
-    lines = ["TODAY'S PLAN (what Joe will do):",
+    lines = ["TODAY'S PLAN (what the user will do):",
              "Strength and extras: " + "; ".join(plan.get("strength", [])),
              f"Cardio: {plan.get('cardio_minutes')} min, type {plan.get('cardio_type')}",
              "Recovery day: " + ("YES (change nothing except gentle mobility)" if plan.get("cardio_type") == "recovery" else "no"),
              "Active sports and goals: " + (", ".join(goals) or "general fitness"),
-             "", "SAFE EXERCISES you may add (already screened for his kidney and pelvic floor):"]
+             "", "SAFE EXERCISES you may add (already screened by the safety rules):"]
     snow = {"skiing", "snowboarding"} & set(goals)
     tags = (["legs", "balance", "core", "mobility", "upper back"] if snow else ["legs", "core", "mobility", "upper back"])
     for tag in tags:

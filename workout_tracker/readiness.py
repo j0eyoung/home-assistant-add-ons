@@ -2,16 +2,16 @@
 
 Both are unlocked by your own scores (morning check-ins, or the scores logged with a workout), never by a calendar:
 
-* Peloton (saddle pressure on the pelvic floor): your pelvic floor score averages 3 or lower over the last 7 days, with
+* Peloton (saddle pressure): your symptom 2 score averages 3 or lower over the last 7 days, with
   no day above 5 (at least 4 scored days). Starts at 12 easy minutes and adds 5 minutes a week, up to 45.
-  It steps back if your most recent pelvic floor score is 5 or more.
-* Rower (leg drive, bracing and the hinge load the flank and pelvic floor more): the Peloton has been unlocked for
-  2 weeks and your kidney score has been 3 or lower on every scored day of the last 14 (at least 7 scored days).
-  Starts at 8 easy minutes, low water level, and adds 5 minutes a week, up to 30. It steps back after a kidney score
+  It steps back if your most recent symptom 2 score is 5 or more.
+* Rower (leg drive, bracing and the hinge load the trunk more): the Peloton has been unlocked for
+  2 weeks and your symptom 1 score has been 3 or lower on every scored day of the last 14 (at least 7 scored days).
+  Starts at 8 easy minutes, low water level, and adds 5 minutes a week, up to 30. It steps back after a symptom 1 score
   above 4.
 
-A Settings switch per machine ("PT cleared it" / "Not yet") overrides the rules. These thresholds are a starting point
-agreed with Joe, not medical advice; his PT has the final say."""
+A Settings switch per machine ("PT cleared it" / "Not yet") overrides the rules. These thresholds are a starting point,
+not medical advice; the user's PT has the final say."""
 import datetime
 
 import history
@@ -48,13 +48,13 @@ def status(today=None, scores=None):
     if len(pf) < 4:
         ok, why = False, f"Needs a few more scored days ({len(pf)} of 4 this week). Do your morning check-ins."
     elif sum(pf) / len(pf) > 3 or max(pf) > 5:
-        ok, why = False, (f"Unlocks when your pelvic floor averages 3 or lower over a week with no day above 5 "
+        ok, why = False, (f"Unlocks when your symptom 2 score averages 3 or lower over a week with no day above 5 "
                           f"(now {sum(pf) / len(pf):.1f}, highest {max(pf)}).")
     else:
-        ok, why = True, "Your pelvic floor has stayed low this week."
+        ok, why = True, "Your symptom 2 score has stayed low this week."
     stepped_back = bool(ok and latest and latest["pelvic_floor"] >= 5)
     if stepped_back:
-        ok, why = False, "Stepping back: your latest pelvic floor score was 5 or more. Walking for a few days."
+        ok, why = False, "Stepping back: your latest symptom 2 score was 5 or more. Walking for a few days."
     out["bike"] = _finish("bike", ok, why, stepped_back, overrides, saved, today, start=12, cap=45)
 
     # --- Rower ---
@@ -68,12 +68,12 @@ def status(today=None, scores=None):
     elif len(kid) < 7:
         ok, why = False, f"Needs more scored days ({len(kid)} of 7 in the last 2 weeks)."
     elif max(kid) > 3:
-        ok, why = False, f"Unlocks when your kidney score stays at 3 or lower for 2 weeks (highest lately: {max(kid)})."
+        ok, why = False, f"Unlocks when your symptom 1 score stays at 3 or lower for 2 weeks (highest lately: {max(kid)})."
     else:
-        ok, why = True, "The Peloton has gone well and your kidney scores have stayed low."
+        ok, why = True, "The Peloton has gone well and your symptom 1 scores have stayed low."
     stepped_back = bool(ok and latest and latest["kidney"] > 4)
     if stepped_back:
-        ok, why = False, "Stepping back: your latest kidney score was above 4."
+        ok, why = False, "Stepping back: your latest symptom 1 score was above 4."
     out["row"] = _finish("row", ok, why, stepped_back, overrides, saved, today, start=8, cap=30)
 
     for m in MACHINES:

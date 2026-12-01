@@ -6,7 +6,7 @@ one you own (your dumbbells and kettlebells, the smallest plate jump on the bar,
 Settings > Gear details. Reps fall well short after a jump: back to the lighter weight. At your heaviest weight,
 progress with reps and then a slower lowering instead.
 
-Nothing goes up after a hard session, when your kidney or pelvic floor scores are elevated, or when the exercise
+Nothing goes up after a hard session, when your symptom scores are elevated, or when the exercise
 bothered you recently. The Easy week of the 4-week cycle backs off."""
 import re
 
@@ -152,7 +152,7 @@ def suggest(date, sets, phase, rpe, kidney, pf, equipment=None, dose=None, bothe
         out["note"] = "Easy week: same as last time, one set fewer."
         out["sets_delta"] = -1
     elif hard:
-        why = "effort %s/10" % rpe if (rpe or 0) >= 8 else "kidney %s/10" % kidney if (kidney or 0) > 3 else "pelvic floor %s/10" % pf
+        why = "effort %s/10" % rpe if (rpe or 0) >= 8 else "symptom 1 %s/10" % kidney if (kidney or 0) > 3 else "symptom 2 %s/10" % pf
         out["note"] = f"Hold at last time's load: your last session was tough ({why})."
     elif bothered:
         out["note"] = "Same load as last time, or lighter: this bothered you recently."

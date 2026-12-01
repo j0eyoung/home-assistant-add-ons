@@ -81,6 +81,7 @@ body {
   color: var(--ink);
   font: 16px/1.45 "Atkinson Hyperlegible Next", "Atkinson Hyperlegible", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   font-variant-numeric: tabular-nums;
+  overflow-wrap: break-word;   /* a long unbroken name or address wraps instead of pushing the page sideways */
   padding-bottom: calc(78px + env(safe-area-inset-bottom));
 }
 ::selection { background: var(--hi); color: var(--on-hi); }
@@ -207,8 +208,8 @@ h2.sec .meta { margin-left: auto; font-size: 0.85rem; font-weight: 600; color: v
 @keyframes flip { 50% { opacity: 0; } }
 
 /* Strength rows: number, picture, name, the boxed dose, what to do today in ballpoint */
-.ex-head { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: start; }
-.ex-head.has-thumb { grid-template-columns: auto 56px 1fr; }
+.ex-head { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; align-items: start; }
+.ex-head.has-thumb { grid-template-columns: auto 56px minmax(0, 1fr); }
 .idx { font-weight: 800; color: var(--teal); font-size: 0.95rem; padding-top: 2px; min-width: 2.2ch; }
 @media (prefers-color-scheme: dark) { .idx { color: var(--link); } }
 .thumb { width: 56px; height: 56px; border-radius: var(--r-box); object-fit: cover; background: var(--sheet-2); border: 1px solid var(--line); }
@@ -284,6 +285,7 @@ h2.sec .meta { margin-left: auto; font-size: 0.85rem; font-weight: 600; color: v
 .timer-actions button { min-height: 44px; padding: 0 14px; border-radius: var(--r-box); border: 1.5px solid var(--rule); background: var(--sheet); font-weight: 700; cursor: pointer; }
 .paused-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--line); }
 .paused-row:last-child { border-bottom: none; }
+.paused-row > span:first-child { min-width: 0; }   /* a long name wraps; the buttons keep their place */
 
 /* Cardio */
 .minutes { font-size: 2.2rem; font-weight: 800; line-height: 1; }
@@ -325,7 +327,7 @@ details summary { cursor: pointer; color: var(--link); margin-top: 8px; font-wei
 .insights li { margin-bottom: 4px; }
 
 /* Coach chat: your notes in ballpoint, the coach's replies on the sheet */
-.chat { display: grid; gap: 10px; }
+.chat { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
 .msg { padding: 10px 12px; border-radius: var(--r); max-width: 88%; white-space: pre-wrap; overflow-wrap: break-word; }
 .msg.user { background: var(--pen-soft); color: var(--pen); justify-self: end; border-bottom-right-radius: 4px; font-weight: 600; }
 .msg.assistant { background: var(--sheet); border: 1px solid var(--line); border-bottom-left-radius: 4px; }
@@ -462,9 +464,9 @@ button.block-week { cursor: pointer; }
 .nowrap { white-space: nowrap; }
 
 /* Cardio your watch recorded, under today's planned cardio */
-.garmin-acts { margin-top: 10px; padding-top: 6px; border-top: 1px solid var(--line); display: grid; gap: 2px; }
-.garmin-acts .check { gap: 10px; padding: 4px 0; }
-.garmin-acts .check .sub { display: block; font-size: 0.84rem; line-height: 1.3; }
+.garmin-acts, .peloton-rides { margin-top: 10px; padding-top: 6px; border-top: 1px solid var(--line); display: grid; gap: 2px; }
+.garmin-acts .check, .peloton-rides .check { gap: 10px; padding: 4px 0; }
+.garmin-acts .check .sub, .peloton-rides .check .sub { display: block; font-size: 0.84rem; line-height: 1.3; }
 
 /* Personal records: the line gets highlighted */
 .prs { list-style: none; margin: 8px 0 0; padding: 0; font-size: 0.92rem; display: grid; gap: 6px; }

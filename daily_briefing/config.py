@@ -7,7 +7,7 @@ OPTIONS_PATH = os.getenv("OPTIONS_PATH", "/data/options.json")
 _DEFAULTS = {
     "notify_service": "", "morning_notification": True, "morning_time": "07:00",
     "refresh_seconds": 60, "calendars": [], "weather_entity": "",
-    "shopping_list": "todo.shopping_list", "api_token": "", "api_key": "",
+    "shopping_list": "todo.shopping_list", "api_token": "",
 }
 
 

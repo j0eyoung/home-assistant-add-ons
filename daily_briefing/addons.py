@@ -15,7 +15,6 @@ import sections_ha
 PREFIX = "c0a16a5a-"
 HOSTS = {   # name: (hostname, port)
     "meals": (PREFIX + "meal-planner", 8502),
-    "work": (PREFIX + "work-tracker", 8505),
     "ski": (PREFIX + "ski-assistant", 8099),
     "money": (PREFIX + "budget", 8099),
 }
@@ -108,52 +107,6 @@ def meals():
         return {"headline": "Nothing planned", "lines": ["No meals planned today"] + lines}
     return {"headline": f"Dinner: {dinner['name']}" if dinner else f"{len(todays)} meal{'s' if len(todays) != 1 else ''}",
             "lines": lines}
-
-
-# ---------------------------------------------------------------- due today (Home Maintenance sensors, Work Tracker /api/state)
-def _maintenance_part():
-    st = _sensor("sensor.home_maintenance_due")
-    if st is None:
-        return None
-    names = [str(n) for n in (st.get("attributes") or {}).get("due_tasks") or []]
-    return [f"Home: {n}" for n in names]
-
-
-def _work_part(today):
-    key = config.options()["api_key"]
-    if not key:
-        return None
-    out = []
-    for t in _get("work", "/api/state", key).get("tasks") or []:
-        due = str(t.get("due") or "")
-        if not due or due > today.isoformat() or t.get("done_at"):
-            continue
-        if str(t.get("snoozed_until") or "")[:10] > today.isoformat():
-            continue
-        client = f" ({t['client']})" if t.get("client") else ""
-        out.append(f"Work: {t.get('title') or 'Task'}{client}")
-    return out
-
-
-def due():
-    today = sections_ha.now().date()
-    lines, tried, failed = [], 0, 0
-    for part in (_maintenance_part, lambda: _work_part(today)):
-        try:
-            got = part()
-        except Exception:
-            tried, failed = tried + 1, failed + 1
-            continue
-        if got is not None:
-            tried += 1
-            lines += got
-    if tried and failed == tried:
-        raise RuntimeError("no source answered")
-    if not tried:
-        raise Off("Not set up")
-    if not lines:
-        return {"headline": "Nothing due", "lines": ["Nothing due today"]}
-    return {"headline": f"{len(lines)} due", "lines": lines[:8] + ([f"+ {len(lines) - 8} more"] if len(lines) > 8 else [])}
 
 
 # ---------------------------------------------------------------- ski (Ski Assistant /api/best-days, /api/live)

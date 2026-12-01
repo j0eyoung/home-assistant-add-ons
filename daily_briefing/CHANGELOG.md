@@ -1,14 +1,16 @@
 # Changelog
 
-## 0.1.3 - Ongoing Events and Long Calendars
+## 0.1.3 - Ongoing Events, Long Calendars, No More Due Today
 
 ### 🐞 Fixes
 * **Events that started before today now show.** A trip, conference or overnight event that began on an earlier day and is still going today shows as "All day", or "Until 3:30 PM" when it ends today. Before, only events starting today were listed.
 * **"1 day left in the week"** on the last day of the budget week, instead of "1 days".
 
 ### 🔧 Improvements
-* **A busy calendar fits the TV card.** Today shows the first 10 events and "+ N more", like the Shopping and Due today cards.
+* **Due today is gone.** It listed the Home Maintenance and Work Tracker add-ons, which have been retired, so the section and the Work Tracker API key option are removed. The TV dashboard has one card fewer: paste the new `dashboard.yaml` (or delete the Due today card) to match.
+* **A busy calendar fits the TV card.** Today shows the first 10 events and "+ N more", like the Shopping card.
 * **Long words wrap at the edge of a card** instead of breaking anywhere in the middle of a word on the add-on's page.
+* Updated the add-on's web server libraries, which clears a set of published security advisories.
 
 ## 0.1.2
 

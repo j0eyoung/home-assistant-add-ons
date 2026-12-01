@@ -77,63 +77,6 @@ def test_meals_unreachable_raises(fake_addons):
         addons.meals()
 
 
-# ---------------------------------------------------------------- due today
-def test_due_combines_maintenance_and_work(fake_ha, fake_addons, set_options):
-    set_options(api_key="wt-key")
-    sensor(fake_ha, "sensor.home_maintenance_due", "2", due_tasks=["Change furnace filter", "Test smoke alarms"])
-    fake_addons.data[("work", "/api/state")] = {"tasks": [
-        {"title": "Send report", "client": "KISS", "due": TODAY},
-        {"title": "Overdue thing", "due": "2026-10-15"},
-        {"title": "Later", "due": TOMORROW},
-        {"title": "Snoozed", "due": TODAY, "snoozed_until": "2026-10-21T08:00:00"},
-        {"title": "Finished", "due": TODAY, "done_at": "2026-10-19T07:00:00"},
-        {"title": "No date"}]}
-    s = addons.due()
-    assert s["headline"] == "4 due"
-    assert s["lines"] == ["Home: Change furnace filter", "Home: Test smoke alarms", "Work: Send report (KISS)", "Work: Overdue thing"]
-    assert fake_addons.calls == [("work", "/api/state", "wt-key")]
-
-
-def test_due_nothing(fake_ha, fake_addons, set_options):
-    set_options(api_key="k")
-    sensor(fake_ha, "sensor.home_maintenance_due", "0", due_tasks=[])
-    fake_addons.data[("work", "/api/state")] = {"tasks": []}
-    assert addons.due() == {"headline": "Nothing due", "lines": ["Nothing due today"]}
-
-
-def test_due_without_work_key_uses_maintenance_only(fake_ha, fake_addons):
-    sensor(fake_ha, "sensor.home_maintenance_due", "1", due_tasks=["Gutters"])
-    assert addons.due()["lines"] == ["Home: Gutters"] and fake_addons.calls == []
-
-
-def test_due_nothing_configured_is_off(fake_ha, fake_addons):
-    with pytest.raises(Off):
-        addons.due()
-
-
-def test_due_one_source_down_still_shows_the_other(fake_ha, fake_addons, set_options):
-    set_options(api_key="k")
-    sensor(fake_ha, "sensor.home_maintenance_due", "1", due_tasks=["Gutters"])
-    fake_addons.data[("work", "/api/state")] = urllib.error.URLError("down")
-    assert addons.due()["lines"] == ["Home: Gutters"]
-
-
-def test_due_every_source_down_is_unavailable(fake_ha, fake_addons, set_options, monkeypatch):
-    set_options(api_key="k")
-    fake_addons.data[("work", "/api/state")] = urllib.error.URLError("down")
-
-    def ha_down(entity_id):
-        raise urllib.error.URLError("Home Assistant down")
-    monkeypatch.setattr(addons.ha, "state", ha_down)
-    with pytest.raises(RuntimeError, match="no source answered"):
-        addons.due()
-
-def test_due_truncates_long_lists(fake_ha, fake_addons):
-    sensor(fake_ha, "sensor.home_maintenance_due", "10", due_tasks=[f"Task {i}" for i in range(10)])
-    s = addons.due()
-    assert s["headline"] == "10 due" and len(s["lines"]) == 9 and s["lines"][-1] == "+ 2 more"
-
-
 # ---------------------------------------------------------------- ski
 BEST = {"resort": "Eldora", "id": "eldora", "fresh_in": 6.0, "tmax_f": 28.4, "gust_mph": 31.2, "leave": {"leave_at": "06:45"}}
 

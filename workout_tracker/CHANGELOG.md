@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.15.1 - Workouts Kept Through Restarts
+## 0.16.2 - Workouts Kept Through Restarts
 
 ### 🐞 Fixes
 * **A workout kept on your phone is no longer lost when the add-on restarts.** If you tapped Complete while the add-on was restarting after an update, or after your Home Assistant sign-in had run out, the phone threw the saved workout away instead of trying again. It now keeps it and sends it once the add-on answers, and Today shows it as done in the meantime.
@@ -9,7 +9,26 @@
 * A pulse reading outside 20 to 250 is left off a blood pressure entry instead of being saved, and a PT office location that isn't a real place on the map is ignored.
 
 ### 🔧 Improvements
+* **Long names fit a phone screen.** A very long exercise name, coach message, meditation title or PT exercise used to push the page sideways on a phone, so you had to scroll left and right. They now wrap inside their card.
 * **Only real entity names reach Home Assistant.** The add-on now only asks Home Assistant about names that look like real entities (like `sensor.withings_weight` or `person.joe`), so a mistyped or odd value can never reach anything else in Home Assistant.
+* Updated the add-on's web server libraries, which clears a set of published security advisories.
+
+## 0.16.1 - General Wording
+
+### 🔧 Improvements
+* **Check-in wording is now general.** The two morning check-in sliders, the scores on the letterhead, the finish sliders, the snow-day form, History, the trend chart and the PT report now call your scores "Symptom score 1" and "Symptom score 2". They work exactly as before: symptom score 1 above 5 still makes the day a recovery day, and a high symptom score 2 still keeps impact cardio out. Your past scores are all still there.
+* **Biofeedback is now "Physio session readings".** Same readings, chart, reminder and PT report section, with plain names for each reading (peak contraction, quick contractions).
+* **Exercise safety notes, the coach's instructions, notifications and help text** now describe the safety rules in general terms (no twisting under load, no heavy spinal loading, limit impact) instead of naming specific conditions. The safety filter itself hasn't changed: the same exercises are left out.
+
+## 0.16.0 - Peloton Rides
+
+### 🌟 Features
+* **Rides from your Peloton.** The add-on can now take your Peloton bike's numbers when a ride ends: power, cadence, resistance, speed, distance and heart rate, second by second. Today shows the ride under the cardio section ("From your Peloton: ride at 6:15 am, 30 min", with its average watts, cadence and kJ). Tick it and those minutes are logged as today's cardio instead of the planned ones, and History shows the ride's power, cadence and output with that day's workout.
+* **Rides are sent to the add-on, not fetched.** Whatever reads the bike (for example a small board on the bike's data cable, a laptop script, or a Home Assistant automation) posts the ride to the add-on on port 8501, as JSON or as a CSV file. The add-on works out the ride's length, output (kJ), calories, distance and averages from the samples, and keeps the samples with the ride. Sending the same ride again updates it instead of adding a second one. The format, with two example files, is described at the top of `peloton.py`.
+* **"Hide this ride"** under a ride stops a test upload (or anything that isn't a real ride) being offered on Today.
+
+### 🔧 Improvements
+* If your watch recorded the same ride and you tick both, the ride counts once, with the Peloton's numbers, and the watch's copy isn't offered again.
 
 ## 0.15.0 - Progress Charts, Garmin Ski Days and Cardio, Logging Without a Connection
 
@@ -36,7 +55,7 @@
 ### 🌟 Features
 * **A complete redesign.** The app now looks like the home exercise program your PT hands you: a teal letterhead at the top and a teal tab bar at the bottom, paper-white pages (a dark slate in dark mode), ruled sections numbered in the order you do them, and new drawn icons throughout. It still follows your phone's light or dark setting.
 * **Today reads like the sheet.** Each strength exercise is a numbered row (2.1, 2.2…) with its picture, its dose in a box (2 × 10–12), last time, and today's target. The numbers you log show in ballpoint blue, and the next set to do is highlighted yellow. Each section heading shows how many items you've done ("3 of 5").
-* **Your check-in scores sit on the letterhead.** Today's header shows the date, the kind of day, the week's phase (and which week of a 4-week plan), and your kidney and pelvic floor scores. Tap a score to change this morning's check-in.
+* **Your check-in scores sit on the letterhead.** Today's header shows the date, the kind of day, the week's phase (and which week of a 4-week plan), and your two symptom scores. Tap a score to change this morning's check-in.
 * **Holds and rests drawn to length.** Wall sits, planks and other holds are bars as long as the hold, with a thin line for the rest after each, so a 45 s hold looks longer than a 20 s one. Cardio minutes get a bar too.
 * **Paused exercises stay in view.** An exercise sitting out because it bothered you shows greyed out at the end of the strength list, with the date it comes back.
 
@@ -82,7 +101,7 @@
 ## 0.12.0 - Questions for the PT, Guided Leaky Can, Water, Weight and Blood Pressure
 
 ### 🌟 Features
-* **Questions for my PT.** Jot questions down during the week (More › PT report). "✨ Suggest questions from my data" has the coach read your symptoms, biofeedback, PT exercises and anything that bothered you, and suggest a few; tap to keep the ones you like. When you arrive at the PT office the reminder says how many you have, and Today's at-PT card lists them so you can tick each off and note what your PT said. Asked questions and answers go in the PT report and the coach sees them.
+* **Questions for my PT.** Jot questions down during the week (More › PT report). "✨ Suggest questions from my data" has the coach read your symptoms, session readings, PT exercises and anything that bothered you, and suggest a few; tap to keep the ones you like. When you arrive at the PT office the reminder says how many you have, and Today's at-PT card lists them so you can tick each off and note what your PT said. Asked questions and answers go in the PT report and the coach sees them.
 * **Guided core canister (leaky can) breathing.** "▶ Guided" on the daily item: your chosen natural voice talks you through 40 breaths in 4 rounds of 10 (4 s in, 6 s out, or a quicker 3/5), with TA and pelvic floor cues, while a circle grows and shrinks with each breath. It ticks itself off when you finish.
 * **Water.** A water card on Today with +8, +12, +16 and +24 oz buttons toward your daily goal (Settings › Water; set what your doctor recommends). A phone nudge at a time you pick if you're under half, `sensor.workout_water_today` in Home Assistant, the last two weeks in History and the daily average in the PT report.
 * **Weight and blood pressure.** Readings from your Withings scale and BP monitor through Home Assistant's Withings integration: add the integration in Home Assistant, then pick the sensors once in Settings › Scale and blood pressure and new readings are copied in every few minutes (and kept here for good). You can also add weight or blood pressure by hand in History. History shows your weight with a 7-day average and your blood pressure against 120/80 with its category; both go in the PT report and the coach sees them.
@@ -90,24 +109,24 @@
 ## 0.10.2 - PT Office Reminder
 
 ### 🌟 Features
-* **A reminder when you get to the PT office.** In Settings › Home Assistant › Reminder at the PT office, type the office address (looked up on OpenStreetMap) or tap "I'm at the office now" while you're there, then pick your phone. When your phone arrives (checked every minute), you get a notification to ask your PT about new or changed exercises, listing the PT exercises you do now, plus a nudge to log biofeedback. While you're there, Today shows buttons to add a PT exercise, log biofeedback and open your PT report.
+* **A reminder when you get to the PT office.** In Settings › Home Assistant › Reminder at the PT office, type the office address (looked up on OpenStreetMap) or tap "I'm at the office now" while you're there, then pick your phone. When your phone arrives (checked every minute), you get a notification to ask your PT about new or changed exercises, listing the PT exercises you do now, plus a nudge to log your session readings. While you're there, Today shows buttons to add a PT exercise, log session readings and open your PT report.
 * **Add a PT exercise from Today.** "+ Add an exercise from my PT" under the daily non-negotiables opens the form, set up as a daily tick-box every day.
 
 ### 🔧 Improvements
 * Drop-down menus are readable in dark mode.
 * Settings saved by background checks can't overwrite each other.
 
-## 0.10.1 - Pelvic Floor Biofeedback
+## 0.10.1 - Physio Session Readings
 
 ### 🌟 Features
-* **Track your manometric biofeedback sessions.** Turn it on in Settings › Pelvic floor biofeedback (pick your PT's unit: mmHg, cmH2O or µV, and how often you go). After each session, log resting tone, peak squeeze, endurance hold, time to relax after a squeeze, quick flicks and resting tone at the end, plus what your PT said; leave any blank. History charts resting tone and peak squeeze and shows first vs latest for each reading with "better" or "not yet" (lower resting tone and faster relaxing count as better for a tight pelvic floor). Today reminds you when the next session is due (or snooze it 3 days), the PT report includes it, and the coach can see it.
+* **Track the biofeedback readings from your physio sessions.** Turn it on in Settings › Physio session readings (pick your PT's unit: mmHg, cmH2O or µV, and how often you go). After each session, log resting tone, peak contraction, endurance hold, time to relax after a contraction, quick contractions and resting tone at the end, plus what your PT said; leave any blank. History charts resting tone and peak contraction and shows first vs latest for each reading with "better" or "not yet" (lower resting tone and faster relaxing count as better for a tight muscle). Today reminds you when the next session is due (or snooze it 3 days), the PT report includes it, and the coach can see it.
 
 ## 0.10.0 - PT Exercises, PT Report, Trends, Ski Checks, Records, Install
 
 ### 🌟 Features
 * **Your PT's exercises (Settings › From your PT).** Add what your physio gives you: name, dose, how-to steps, which days, and whether it's a daily tick-box or goes with strength (sets come from a dose like "2 x 12"). It shows up on Today with a PT tag. Put seconds in the dose ("3 x 30 s hold") and it gets a timer.
-* **PT report (More › PT report).** One page for appointments: workouts done vs planned, check-ins, average kidney and pelvic floor scores with the trend chart, how often each daily non-negotiable got done, every exercise's first vs latest (weight × reps, reps or hold time), personal records, anything marked "Bothered me", and your notes. Pick 14 to 90 days; "Print or save PDF" gives a clean printout.
-* **Symptom trends (History › How you've felt).** Kidney and pelvic floor scores by day with workout effort underneath, and plain-language patterns: how you feel the morning after hard vs easier days, which kind of day (Legs, Core, Cardio…) is followed by the highest scores, and which way the scores are heading. Also as a table.
+* **PT report (More › PT report).** One page for appointments: workouts done vs planned, check-ins, average symptom scores with the trend chart, how often each daily non-negotiable got done, every exercise's first vs latest (weight × reps, reps or hold time), personal records, anything marked "Bothered me", and your notes. Pick 14 to 90 days; "Print or save PDF" gives a clean printout.
+* **Symptom trends (History › How you've felt).** Your two symptom scores by day with workout effort underneath, and plain-language patterns: how you feel the morning after hard vs easier days, which kind of day (Legs, Core, Cardio…) is followed by the highest scores, and which way the scores are heading. Also as a table.
 * **Ski readiness checks.** Every two weeks until opening day: wall sit, single-leg balance (eyes closed, each leg), skater steps in 30 s and side plank (each side). Timers count up and fill in your time when you tap Done now. Results show first vs latest on the Week tab; Today reminds you when one is due.
 * **Faster set logging.** "↺ Same as last time" fills your sets with exactly what you did last time, and changing a weight or reps on one set updates the sets after it that matched. (The rest timer already starts when you tick a set.)
 * **Personal-record trophies.** Saving a workout that beats your best (heaviest weight, most reps at a weight, most reps, longest hold) pops a 🏆 celebration, and the records show on the done card and in History.
@@ -125,7 +144,7 @@
 ## 0.9.7 - Core Canister Breathing
 
 ### 🌟 Features
-* **Core Canister Breathing (Leaky Can) every day.** 40 slow breaths (4 rounds of 10) in the daily non-negotiables, before the TVA Adductor Hack. Breathe in and let the ribs widen and the pelvic floor relax; breathe out and draw the lower belly in with a light pelvic floor lift, with nothing pushing down or bulging. Cued for a tight pelvic floor: no gripping, and the relax matters as much as the lift.
+* **Core Canister Breathing (Leaky Can) every day.** 40 slow breaths (4 rounds of 10) in the daily non-negotiables, before the TVA Adductor Hack. Breathe in and let the ribs widen and the pelvic floor relax; breathe out and draw the lower belly in with a light pelvic floor lift, with nothing pushing down or bulging. No gripping: the relax matters as much as the lift.
 
 ## 0.9.6 - Done for Today
 
@@ -142,8 +161,8 @@
 ## 0.9.4 - Guided Qigong Session
 
 ### 🌟 Features
-* **Guided Baduanjin session** in Mind & Body > Qigong. Pick 30, 45 or 60 seconds per move and press play: your chosen voice introduces each of the eight moves with its kidney-safe cues, then gives you quiet time to do it, and finishes with a short breathing practice.
-* **The picture follows along.** The player shows the photo of the move being described, "Move 3 of 8", and the kidney-safe note where the photo shows the traditional version. Back and Next jump between moves, and the screen stays on while it plays.
+* **Guided Baduanjin session** in Mind & Body > Qigong. Pick 30, 45 or 60 seconds per move and press play: your chosen voice introduces each of the eight moves with its gentler-form cues, then gives you quiet time to do it, and finishes with a short breathing practice.
+* **The picture follows along.** The player shows the photo of the move being described, "Move 3 of 8", and the gentler-form note where the photo shows the traditional version. Back and Next jump between moves, and the screen stays on while it plays.
 * The first time for each voice and pace, the add-on prepares the audio (a few minutes on the Green); after that it starts straight away.
 ## 0.9.3 - Garmin Lighter Days (Off by Default)
 
@@ -156,8 +175,8 @@
 ## 0.9.2 - Swap Button and Weekly Recap
 
 ### 🌟 Features
-* **"Swap" on every exercise card** picks a different safe exercise for the same muscle group, for today only, using your equipment and the same kidney and pelvic floor safety filter (paused exercises are never picked). Handy when a machine is busy or a move just doesn't feel right. Tap again for another option; "Undo them" at the top of Today brings back the original.
-* **"Weekly recap" on the Week tab** asks the coach for a short summary of your week: what you did compared with the plan, how your kidney and pelvic floor scores trended, any personal bests, and what to change next week.
+* **"Swap" on every exercise card** picks a different safe exercise for the same muscle group, for today only, using your equipment and the same safety filter (paused exercises are never picked). Handy when a machine is busy or a move just doesn't feel right. Tap again for another option; "Undo them" at the top of Today brings back the original.
+* **"Weekly recap" on the Week tab** asks the coach for a short summary of your week: what you did compared with the plan, how your symptom scores trended, any personal bests, and what to change next week.
 ## 0.9.1 - Home Assistant Sensors and Morning Reminder
 
 ### 🌟 Features
@@ -170,8 +189,8 @@
 
 ### 🌟 Features
 * **The Peloton and the water rower unlock from your own scores** (morning check-ins and workout logs), not from a calendar.
-  * **Peloton:** unlocks when your pelvic floor score averages 3 or lower over the last 7 days with no day above 5. It starts at 12 easy minutes and adds 5 minutes a week (up to 45). It steps back to walking after a pelvic floor score of 5 or more.
-  * **Rower:** unlocks after 2 good weeks on the Peloton and 14 days of kidney scores at 3 or lower. It starts at 8 easy minutes at a low water level, adds 5 minutes a week (up to 30), and steps back after a kidney score above 4.
+  * **Peloton:** unlocks when your symptom 2 score averages 3 or lower over the last 7 days with no day above 5. It starts at 12 easy minutes and adds 5 minutes a week (up to 45). It steps back to walking after a symptom 2 score of 5 or more.
+  * **Rower:** unlocks after 2 good weeks on the Peloton and 14 days of symptom 1 scores at 3 or lower. It starts at 8 easy minutes at a low water level, adds 5 minutes a week (up to 30), and steps back after a symptom 1 score above 4.
 * **Once unlocked, they rotate with walking on your cardio days**, with the minutes shown on the Week tab.
 * **Week tab status card** for both machines: in your plan, or what is still needed ("Needs a few more scored days", "unlocks when…").
 * **Settings > Peloton and rower:** Automatic, "PT cleared it" (use it now) or "Not yet" (keep it off) for each machine. Your choice wins over the automatic rules.
@@ -181,7 +200,7 @@ These thresholds are a starting point, not medical advice. Check them with your 
 ## 0.8.4 - Snow Days
 
 ### 🌟 Features
-* **"Log a snow day" on the Today tab** (when Skiing or Snowboarding is ticked in Settings). Pick skiing or snowboarding, hours on the snow, effort, and your kidney and pelvic floor scores, plus notes. It is saved to History as that day's workout.
+* **"Log a snow day" on the Today tab** (when Skiing or Snowboarding is ticked in Settings). Pick skiing or snowboarding, hours on the snow, effort, and your symptom scores, plus notes. It is saved to History as that day's workout.
 * **The next day's legs get a break:** a legs or full-body day right after a snow day becomes a core activation day.
 * The Week tab labels snow days, and a snow day counts as a done day, so it doesn't trigger the skipped-day re-plan.
 * Anything you had already typed into the day's gym workout is kept.
@@ -206,7 +225,7 @@ These thresholds are a starting point, not medical advice. Check them with your 
 ## 0.8.0 - Morning Check-In, Equipment Without Symptom Limits
 
 ### 🌟 Features
-* **"How do you feel today?" on the Today tab.** Two sliders, left kidney / flank and pelvic floor tightness. Today's plan is built from your check-in instead of how you felt after your last workout, so a rough night changes the plan right away (a kidney score above 5 still makes today a recovery day, the cool-down follows your scores, and so on). You can change it any time, and the coach sees it. The sliders at the end of your workout start from your check-in.
+* **"How do you feel today?" on the Today tab.** Two sliders, one for each symptom score. Today's plan is built from your check-in instead of how you felt after your last workout, so a rough night changes the plan right away (a symptom 1 score above 5 still makes today a recovery day, the cool-down follows your scores, and so on). You can change it any time, and the coach sees it. The sliders at the end of your workout start from your check-in.
 
 ### 🔧 Changes
 * **The vibration board and inversion table are no longer held back by symptoms.** They help when you are tight, so the vibration board primer shows up on strength days and a board or inversion table session is added to the cool-down every other day, and on every tight or recovery day. The cards still say to keep the board on the lowest setting, the table at a shallow angle, and to stop at dizziness or sharp pain.
@@ -214,12 +233,12 @@ These thresholds are a starting point, not medical advice. Check them with your 
 
 ### 🌟 Features
 * **The cool-down changes every day** instead of repeating. After strength you get a different mix of yoga poses (spine, fold, hips, rest). After cardio it rotates between half of the qigong moves, the other half, all eight, a yoga flow, or a **mix of qigong moves and yoga poses**, always finishing with a breathing practice.
-* **Vibration board and inversion table are in the plan.** A short, lowest-setting **vibration board primer** joins the warm-up on strength days, and about every other day the cool-down includes the **vibration board leg release** or a shallow-angle **inversion table decompression**. They only appear when the equipment is ticked in Settings and your kidney and pelvic floor scores are low, and never on high-symptom days. Each card repeats the safety notes.
+* **Vibration board and inversion table are in the plan.** A short, lowest-setting **vibration board primer** joins the warm-up on strength days, and about every other day the cool-down includes the **vibration board leg release** or a shallow-angle **inversion table decompression**. They only appear when the equipment is ticked in Settings and your symptom scores are low, and never on high-symptom days. Each card repeats the safety notes.
 * **Timed holds are tracked with check marks.** Wall sits, planks and timed stretches show one numbered button per hold that turns into a check mark when you finish it, instead of boxes for reps. "+ Add hold" and "Remove last" adjust how many.
 ## 0.7.1 - The Cool-Down Follows The Day
 
 ### 🔧 Changes
-* **Today's cool-down now matches the Week tab.** After strength it is the gentle yoga wind-down as before. On a **cardio day it is the Baduanjin qigong** (all eight moves in their kidney-safe form, with pictures) followed by a minute of belly breathing, instead of yoga. On recovery and rest days it is restorative poses and breathing. A high kidney or pelvic floor score still limits it to rest and breathing only.
+* **Today's cool-down now matches the Week tab.** After strength it is the gentle yoga wind-down as before. On a **cardio day it is the Baduanjin qigong** (all eight moves in a gentler form, with pictures) followed by a minute of belly breathing, instead of yoga. On recovery and rest days it is restorative poses and breathing. A high symptom score still limits it to rest and breathing only.
 ## 0.7.0 - The Week Adapts When You Skip A Day
 
 ### 🌟 Features
@@ -245,7 +264,7 @@ These thresholds are a starting point, not medical advice. Check them with your 
 
 ### 🌟 Features
 * **"+ Add a second session" on the Today tab.** Choose a second strength session (a different muscle group from the first), core, mobility, or 20 minutes of easy cardio. Strength, core and mobility exercises are added to your list with sets you can log; extra cardio gets its own card.
-* The same safety checks as the coach's changes apply: nothing that is filtered out for your kidney or pelvic floor, nothing needing equipment you don't have, no second strength session on a recovery or rest day, and extra cardio is limited to 5 to 30 easy minutes.
+* The same safety checks as the coach's changes apply: nothing that is filtered out by your safety rules, nothing needing equipment you don't have, no second strength session on a recovery or rest day, and extra cardio is limited to 5 to 30 easy minutes.
 * The coach can also suggest a second cardio session, and you approve it with Apply.
 * "Undo them" on the Today tab removes added sessions and coach changes together.
 ## 0.6.0 - Ski and Snowboard Season Ramp-Up
@@ -267,7 +286,7 @@ These thresholds are a starting point, not medical advice. Check them with your 
 
 ### 🌟 Features
 * **Pictures for the Baduanjin qigong moves** (7 of the 8 so far), from freely licensed photos by Alexander Callegari on Wikimedia Commons (CC BY-SA 3.0 de, resized). They are bundled in the add-on, so there is nothing to set up.
-* Where your kidney-safe version differs from the traditional movement (looking back, the sway, the forward fold), the card says so under the picture.
+* Where your gentler version differs from the traditional movement (looking back, the sway, the forward fold), the card says so under the picture.
 ## 0.5.0 - Garmin Connected From Inside the App
 
 ### 🌟 Features
@@ -297,7 +316,7 @@ These thresholds are a starting point, not medical advice. Check them with your 
 
 ### 🌟 Features
 * **Each exercise card shows what you did last time and what to try today,** and the set rows are pre-filled with it. Small steps only: a rep or two at a time, and weight goes up (2.5 lb under 20 lb, otherwise 5 lb) only once you reach 12 reps, then you start back at 8.
-* **It holds back when your body says so:** no increase after a hard session (effort 8 or more), or when your last kidney score was above 3 or pelvic floor above 6. Bodyweight moves progress a little faster.
+* **It holds back when your body says so:** no increase after a hard session (effort 8 or more), or when your last symptom 1 score was above 3 or symptom 2 above 6. Bodyweight moves progress a little faster.
 * **Build+ weeks add two reps, and the Easy week backs off** to last time's load with one set fewer.
 * Exercises you have never logged show no suggestion, so the first time is your own call.
 ## 0.4.3 - Five Strength Days With Core Activation Every Day
@@ -324,7 +343,7 @@ These thresholds are a starting point, not medical advice. Check them with your 
 
 ### 🌟 Features
 * **Week tab:** see the whole week at a glance, Monday to Sunday, with next week one tap away. Each day shows what it is for (strength, cardio, recovery or rest), the cardio type, the exercises, a mind-body suggestion, and whether you did it. The default week is strength, cardio, strength, cardio, strength, a long easy cardio day, and a rest day. With Triathlon on, cardio rotates swim, run and bike.
-* **Today follows the week.** Rest and recovery days turn into gentle recovery days, cardio days keep the strength part short, and the planned cardio type is used when it is safe for your pelvic floor score. A high kidney score still forces a recovery day, whatever the week says.
+* **Today follows the week.** Rest and recovery days turn into gentle recovery days, cardio days keep the strength part short, and the planned cardio type is used when it is safe for your symptom 2 score. A high symptom 1 score still forces a recovery day, whatever the week says.
 * **The coach can plan your week.** Ask it to adjust the week (there is a button on the Week tab) and it suggests changes to specific days. You approve with **Apply**. Every week keeps at least one rest or recovery day and at most 4 strength days, and cardio stays between 5 and 45 minutes.
 * **Swipe left and right** to move between tabs. It is ignored on sliders, text boxes, audio players and sideways-scrolling strips so it never gets in the way.
 * Weeks to snow season show on the Week tab when you set the season date in Settings.
@@ -336,7 +355,7 @@ These thresholds are a starting point, not medical advice. Check them with your 
 ### 🌟 Features
 * **Sports in Settings:** tick Skiing, Snowboarding and Triathlon, and optionally set when the snow season starts. Daily extras lean toward ski and snowboard legs and add a balance slot (single-leg, ankle and hip control). Triathlon controls whether the swim, bike and run cardio is used.
 * **The coach can change today's plan.** Ask it, for example, for more ski-useful work or a shorter cardio day. It suggests changes (add or remove an exercise, change cardio minutes), and nothing happens until you tap **Apply**. "Undo coach changes" on the Today tab brings the original plan back.
-* **Safety still wins:** every suggestion is checked by the app. Exercises that are filtered out for your kidney or pelvic floor, that need equipment you don't have, or that aren't in the library are skipped, and the coach is told why. On a recovery day the plan stays a recovery day (only gentle mobility can be added), and cardio can't jump by more than 10 minutes.
+* **Safety still wins:** every suggestion is checked by the app. Exercises that are filtered out by your safety rules, that need equipment you don't have, or that aren't in the library are skipped, and the coach is told why. On a recovery day the plan stays a recovery day (only gentle mobility can be added), and cardio can't jump by more than 10 minutes.
 ## 0.3.5 - Natural Voices for Meditation
 
 ### 🌟 Features
@@ -361,8 +380,8 @@ These thresholds are a starting point, not medical advice. Check them with your 
 ## 0.3.2 - Mind & Body: Yoga, Qigong and Cool-Downs
 
 ### 🌟 Features
-* **Mind & Body tab:** 47 yoga poses (steps, tips, safety notes, up to 5 pictures each) and the Baduanjin qigong routine, adjusted for the left kidney: head-only turns, hips square, folds only as far as is comfortable.
-* **Cool-down on Today:** a short, gentle yoga wind-down after cardio, picked from your last symptom scores. High kidney or pelvic floor scores give rest and breathing only.
+* **Mind & Body tab:** 47 yoga poses (steps, tips, safety notes, up to 5 pictures each) and the Baduanjin qigong routine, in a gentler form: head-only turns, hips square, folds only as far as is comfortable.
+* **Cool-down on Today:** a short, gentle yoga wind-down after cardio, picked from your last symptom scores. High symptom scores give rest and breathing only.
 * **Safety:** deep twists, backbends, inversions, hard core work and extreme stretches are marked "not in auto picks" and never chosen automatically.
 * **Settings:** gear details the coach reads (weights, plates, bands), vibration plate and inversion table added as equipment, and an address for the yoga pictures.
 
@@ -405,7 +424,7 @@ These thresholds are a starting point, not medical advice. Check them with your 
 
 ### 🔧 Fixes
 * **Workout dates use your Home Assistant time zone** instead of UTC, so evening workouts land on the right day.
-* **Equipment defaults to your home gym:** bodyweight, bands, dumbbells, 15 lb kettlebell, plates, foam roller, adjustable bench, pull-up bar, Centr 1 cable machine, EZ-curl bar, barbell and cardio machines. Daily extras no longer pick stability ball, medicine ball, gym-machine, suspension, slider or unknown-equipment exercises. Barbell lifts stay filtered out for your kidney. If you already saved Configuration, click **Reset to defaults** there (or tick the new items) to pick this up.
+* **Equipment defaults to your home gym:** bodyweight, bands, dumbbells, 15 lb kettlebell, plates, foam roller, adjustable bench, pull-up bar, Centr 1 cable machine, EZ-curl bar, barbell and cardio machines. Daily extras no longer pick stability ball, medicine ball, gym-machine, suspension, slider or unknown-equipment exercises. Barbell lifts stay filtered out by the safety rules. If you already saved Configuration, click **Reset to defaults** there (or tick the new items) to pick this up.
 
 ## 0.2.0 - Exercise Library (about 5,000 exercises)
 
@@ -415,7 +434,7 @@ These thresholds are a starting point, not medical advice. Check them with your 
   * RepDB (609, illustrations, steps and tips). Exercise data by RepDB (repdb.co)
   * Strength to Overcome functional fitness database (3,242, detailed movement tags)
   * Boostcamp programs (830 exercise names with typical sets and reps)
-* **Safety filter for your kidney, pelvic floor and core:** every exercise is checked for torso twisting, weight loading the spine, one-sided weight, crunch/sit-up/plank pressure, jumping, explosive swings, heavy barbell lifting, lower-back loading, upside-down positions and advanced level. About 1,850 pass; the rest stay browsable with the reason they're left out.
+* **Safety filter:** every exercise is checked for torso twisting, weight loading the spine, one-sided weight, crunch/sit-up/plank pressure, jumping, explosive swings, heavy barbell lifting, lower-back loading, upside-down positions and advanced level. About 1,850 pass; the rest stay browsable with the reason they're left out.
 * **Pictures across sources:** exercises without their own picture borrow the picture of a closely similar movement, labeled as such.
 * **New 📚 Exercise Library tab:** search and filter by focus (legs, upper back, core, mobility, balance), muscle and equipment.
 * **Daily plan adds 4 rotating extras** from the safe list: snowboard legs, posture/swim pulling, beginner core and mobility (2 gentle stretches on recovery days). New picks each day, each with a "why it's in today's plan" line.
@@ -426,7 +445,7 @@ These thresholds are a starting point, not medical advice. Check them with your 
 
 ### 🌟 Features
 * **Cardio now says how long:** every cardio session shows its minutes (recovery 15, swim 20, run 20, incline walk 20, bike 30), at an easy Zone 2 pace.
-* **Cardio auto-adjusts from your logs:** adds 5 min (max once a week, up to 45) when your last session felt easy (effort 6 or less) and flank pain stayed at 3 or below. Cuts back by about a quarter when your last effort was 8+. A "Why this length" line explains each change.
+* **Cardio auto-adjusts from your logs:** adds 5 min (max once a week, up to 45) when your last session felt easy (effort 6 or less) and symptom score 1 stayed at 3 or below. Cuts back by about a quarter when your last effort was 8+. A "Why this length" line explains each change.
 * **Exercise guides:** every exercise shows its dose (sets, reps or time) and step-by-step form cues from your routine. Tap an exercise to open it.
 * **Demo photos:** Dead Bug, Lateral Band Walk, Butterfly, Child's Pose, bike, treadmill run and walk show start/finish photos that flip like a GIF (public-domain Free Exercise DB).
 * **Set tracker** creates one row per prescribed set instead of always 3.
@@ -464,9 +483,9 @@ Welcome to the AI Workout Tracker! This initial release combines five massive AI
 * **Garmin Connect Integration:** Natively connects to Garmin to pull Resting Heart Rate, HRV, and recent activity logs securely into a local SQLite database, avoiding enterprise API costs.
 * **Endurance Coach Engine:** Integrates Triathlon periodization, TSS (Training Stress Score) tracking, and Heart Rate Zone targeting.
 * **Gym-Bro Explainable Planning:** AI will dynamically build workouts based on your symptoms and explain *why* it made each decision. Includes a button to generate portable HTML progress reports.
-* **Physical Therapy Hard Gate:** Automatically halts workouts and prescribes recovery breathing if Left Kidney or Pelvic Floor pain metrics exceed safety thresholds.
-* **Automated PT Referrals:** Dynamically links to the Pelvic Floor PT Directory if symptoms require a professional consultation.
-* **Movement-Systems Biomechanics:** Support for video/image form uploads. Claude will use Shirley Sahrmann's frameworks to analyze spinal and pelvic alignment to protect Pyeloplasty adhesions.
+* **Physical Therapy Hard Gate:** Automatically halts workouts and prescribes recovery breathing if either symptom score exceeds its safety threshold.
+* **PT Referrals:** Tells you to check in with your PT or another clinician if symptoms call for a professional consultation.
+* **Movement-Systems Biomechanics:** Support for video/image form uploads. Claude will use Shirley Sahrmann's frameworks to analyze spinal and pelvic alignment.
 * **Local Claude CLI Runner:** Uses your existing Claude session token to run inference entirely in the background terminal—zero API fees!
 
 ### 🔧 Security

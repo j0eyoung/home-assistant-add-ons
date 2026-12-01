@@ -31,14 +31,13 @@ If the cast is bright white, the cast session is using the light theme. Try Deve
 
 ## Sections
 
-Today (date, weather, sunrise and sunset, calendar events), Workout, Meals, Due today, Ski, Money, Shopping. Each one is a sensor, `sensor.daily_briefing_<section>`, whose state is a short headline and whose `lines` attribute holds the rows. A section that cannot be read shows **Unavailable**. **Off season** (Ski) and **Not set up** (Money, Due today) are normal until configured.
+Today (date, weather, sunrise and sunset, calendar events), Workout, Meals, Ski, Money, Shopping. Each one is a sensor, `sensor.daily_briefing_<section>`, whose state is a short headline and whose `lines` attribute holds the rows. A section that cannot be read shows **Unavailable**. **Off season** (Ski) and **Not set up** (Money) are normal until configured.
 
 | Section | Comes from |
 |---|---|
 | Today | Home Assistant weather, sun and calendar entities. Holiday and birthday calendars are skipped unless you list them under Calendars. |
 | Workout | Workout Tracker sensors (`sensor.workout_today`, `sensor.workout_streak`). |
 | Meals | Meal Planner: today's meals, tomorrow's meals as the prep, and pantry items to use up. |
-| Due today | Home Maintenance sensor (`sensor.home_maintenance_due`) and Work Tracker tasks due today (needs `api_key`). |
 | Ski | Ski Assistant: best resort today. Shown November to April, or whenever a lift is running. |
 | Money | Budget: safe to spend this week and the month so far (needs `api_token`). |
 | Shopping | The `todo.shopping_list` list (change it under Shopping list). |
@@ -48,7 +47,7 @@ Today (date, weather, sunrise and sunset, calendar events), Workout, Meals, Due 
 - **Notify service / Morning phone summary / Morning time**: a short text summary at 07:00 by default. An add-on started after that time does not send it late.
 - **Calendars**: calendar entities to include. Empty means all except holidays and birthdays.
 - **Weather entity**: empty means `weather.home` or the first weather entity.
-- **Budget API token / Work Tracker API key**: the `api_token` and `api_key` of those add-ons. Blank options are filled from the shared `addon_secrets.json`.
+- **Budget API token**: the Budget add-on's `api_token`. A blank option is filled from the shared `addon_secrets.json`.
 - **Refresh every (seconds)**: 30 to 600, default 60. A sensor is only written when its value changes.
 
 The recorder keeps a history of every sensor change. To keep these out of it, add `sensor.daily_briefing_*` to the recorder's `exclude` list.

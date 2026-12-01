@@ -14,7 +14,7 @@ import sqlite3
 import threading
 import time
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -30,6 +30,7 @@ import media
 import meditation
 import mindbody
 import ninjas_sync
+import peloton
 import planedit
 import planner
 import progression
@@ -42,7 +43,7 @@ from engine import WorkoutEngine
 from exercises import GUIDES
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-VERSION = "0.15.1"
+VERSION = "0.16.2"
 
 app = FastAPI(title="AI Workout Tracker")
 app.mount("/static", StaticFiles(directory=os.path.join(HERE, "static")), name="static")
@@ -129,7 +130,7 @@ PT_SECTIONS = ("warmup", "strength")
 
 
 def pt_exercises():
-    """Exercises Joe's PT gave him, added in Settings: [{name, dose, cues, days (0=Mon; empty = every day), section, sets}]."""
+    """Exercises the user's PT gave them, added in Settings: [{name, dose, cues, days (0=Mon; empty = every day), section, sets}]."""
     return library.load_settings().get("pt_exercises") or []
 
 
@@ -323,7 +324,7 @@ def _cooldown_for(w, last, today):
     kidney, pf = last.get("kidney_flank_pain"), last.get("pelvic_floor_tightness")
     day_focus = planner.day_plan(datetime.date.fromisoformat(today), selected_sports())["focus"]
     if w.get("cardio_type") == "recovery":
-        day_focus = "recovery"                     # a high kidney score turns any day into recovery
+        day_focus = "recovery"                     # a high symptom score 1 turns any day into recovery
     cards = mindbody.cooldown(kidney, pf, focus=day_focus, day=today, equipment=library.selected_equipment())
     return day_focus, cards
 
@@ -380,6 +381,7 @@ def plan():
         "checkin": history.get_checkin(DB_PATH, today),
         "snow_today": history.snow_days(DB_PATH, 5).get(today),
         "garmin_acts": garmin_offers(today),
+        "peloton_rides": peloton.offers(today),   # rides the bike sent today, to tick as today's cardio
         "snow_sport": bool({"skiing", "snowboarding"} & set(selected_sports())),
         "last_scores": {"kidney": last.get("kidney_flank_pain"), "pelvic_floor": last.get("pelvic_floor_tightness")},
         "cooldown": {"note": mindbody.cooldown_note(kidney, pf, day_focus, cool_cards), "cards": cool_cards,
@@ -428,6 +430,7 @@ class Completion(BaseModel):
     checks: dict[str, bool] = {}   # daily non-negotiables ticked today
     session: int = 1          # 2 = the second session of the day, logged on its own
     cardio_garmin_ids: list[str] = []   # cardio your watch recorded today, ticked to log instead of the planned minutes
+    cardio_peloton_ids: list[str] = []  # rides your Peloton sent today, ticked the same way
     date: str | None = None   # set when the phone saved it offline and sends it later
 
 
@@ -463,6 +466,43 @@ def _garmin_cardio(w, ids, day):
              cardio=f"{what} (from Garmin{f', average heart rate {round(sum(hr) / len(hr))}' if hr else ''})",
              cardio_source="garmin", garmin_ids=[a["activity_id"] for a in acts])
     return w, [a["activity_id"] for a in acts]
+
+
+def _same_rides(garmin_ids, rides):
+    """Splits the ticked watch activities into (to count, the same ride the Peloton sent). A watch ride that started
+    within a few minutes of a Peloton ride is that ride: it's counted once, with the Peloton's numbers."""
+    if not rides:
+        return list(garmin_ids), []
+    keep, same = [], []
+    for i in garmin_ids:
+        a = garmin_sync.get_activity(i)
+        if a and a["kind"] == "bike" and any(peloton.same_ride(r, a["start"]) for r in rides):
+            same.append(i)
+        else:
+            keep.append(i)
+    return keep, same
+
+
+def _peloton_cardio(w, rides):
+    """Today's cardio as the Peloton recorded it: the ticked rides' minutes, with their power and cadence."""
+    if not rides:
+        return w, []
+    ids = [r["ride_id"] for r in rides]
+    minutes = sum(r["minutes"] for r in rides)
+    text = "; ".join(peloton.describe(r) for r in rides)
+    out = dict(w)
+    if out.get("cardio_source") == "garmin":     # watch cardio ticked too: both count, the longer part names the type
+        watch = out.get("cardio_minutes") or 0
+        out.update(cardio_minutes=watch + minutes, cardio_type="bike" if minutes >= watch else out.get("cardio_type"),
+                   cardio=f"{out.get('cardio')}; {text}", cardio_source="garmin+peloton")
+    else:
+        out.update(cardio_minutes=minutes, cardio_type="bike", cardio_planned_minutes=out.get("cardio_minutes"),
+                   cardio=text, cardio_source="peloton")
+    out["peloton_ids"] = ids
+    out["peloton_rides"] = [{k: r[k] for k in ("ride_id", "start", "minutes", "distance_km", "total_kj", "calories",
+                                               "avg_power_w", "max_power_w", "avg_cadence_rpm", "avg_resistance_pct",
+                                               "avg_hr", "max_hr")} for r in rides]
+    return out, ids
 
 
 # One workout or snow day is saved at a time: a phone sending its saved workout again while the first send is still
@@ -504,13 +544,17 @@ def _complete(c):
     first["accessories"] = [a for a in first.get("accessories", []) if a["name"] not in names2]
     checks = c.checks or (history.load_draft(DB_PATH, today) or {}).get("checks") or {}
     first["warmup_done"] = [n for n in w.get("warmup", []) if checks.get(n)]
-    first, garmin_ids = _garmin_cardio(first, c.cardio_garmin_ids, today)
+    rides = peloton.rides_for(c.cardio_peloton_ids, today)
+    garmin_pick, same_ride = _same_rides(c.cardio_garmin_ids, rides)
+    first, garmin_ids = _garmin_cardio(first, garmin_pick, today)
+    first, ride_ids = _peloton_cardio(first, rides)
     first["day_type"] = insights.day_type(first, today, selected_sports())
     mine = [r for r in c.tracker if _page_row(r).get("exercise") not in names2]
     kept = [r for r in c.tracker if _page_row(r).get("exercise") in names2]
     log_id = history.complete_workout(DB_PATH, c.rpe, c.pelvic_floor, c.kidney, c.notes, first,
                                       [_history_row(_page_row(r)) for r in mine], date=today)
-    garmin_sync.mark(garmin_ids, "logged", log_id)
+    garmin_sync.mark(garmin_ids + same_ride, "logged", log_id)
+    peloton.mark(ride_ids, "logged", log_id)
     if kept:
         history.save_draft(DB_PATH, [_clean_row(r) for r in kept], {}, today)
     prs = _records(log_id, {_page_row(r).get("exercise") for r in mine})
@@ -551,14 +595,14 @@ def progress(exercise: str):
 
 @app.get("/api/trends")
 def symptom_trends(days: int = 30):
-    """Kidney and pelvic floor scores by day with workout effort, and the patterns in them."""
+    """The two symptom scores by day with workout effort, and the patterns in them."""
     return insights.trends(DB_PATH, max(7, min(days, 120)), datetime.date.fromisoformat(history.local_today()),
                            selected_sports())
 
 
 @app.get("/api/biofeedback")
 def biofeedback():
-    """Manometric biofeedback sessions with the pelvic PT, and whether the next one is due to be logged."""
+    """Biofeedback readings from physio sessions, and whether the next one is due to be logged."""
     return insights.bio_status(DB_PATH, datetime.date.fromisoformat(history.local_today()))
 
 
@@ -653,16 +697,16 @@ def delete_pt_question(qid: int):
 
 @app.post("/api/questions/suggest")
 def suggest_pt_questions():
-    """The coach reads Joe's recent data and suggests questions; nothing is saved until he adds them."""
+    """The coach reads the user's recent data and suggests questions; nothing is saved until they add them."""
     q = wellness.questions(DB_PATH)
     today = datetime.date.fromisoformat(history.local_today())
     t = insights.trends(DB_PATH, 30, today, selected_sports())
-    lines = ["Questions he already has: " + ("; ".join(x["text"] for x in q["open"]) or "none"),
-             "Questions he has already asked: " + ("; ".join(x["text"] for x in q["asked"][:10]) or "none"),
-             "His PT exercises now: " + ("; ".join(f"{p['name']} ({p['dose']})" for p in pt_exercises()) or "none added"),
-             "Exercises he marked as bothering him: " + ("; ".join(f"{n} (since {p['since']})" for n, p in
+    lines = ["Questions they already have: " + ("; ".join(x["text"] for x in q["open"]) or "none"),
+             "Questions they have already asked: " + ("; ".join(x["text"] for x in q["asked"][:10]) or "none"),
+             "Their PT exercises now: " + ("; ".join(f"{p['name']} ({p['dose']})" for p in pt_exercises()) or "none added"),
+             "Exercises they marked as bothering them: " + ("; ".join(f"{n} (since {p['since']})" for n, p in
                                                                     (library.load_settings().get("paused") or {}).items()) or "none"),
-             "Patterns in his kidney and pelvic floor scores: " + " ".join(t["notes"])]
+             "Patterns in their symptom scores: " + " ".join(t["notes"])]
     items, error = coach.pt_questions("\n".join(lines))
     return {"suggestions": [s for s in items if s.lower() not in {x["text"].lower() for x in q["open"]}], "error": error}
 
@@ -891,17 +935,17 @@ def _ask_coach(message, recent):
     lib = get_library()
     today = datetime.date.fromisoformat(history.local_today())
     ck = history.get_checkin(DB_PATH)
-    ck_line = (f"TODAY'S MORNING CHECK-IN (Joe's own scores, 1-10): left kidney/flank {ck['kidney']}, pelvic floor tightness "
+    ck_line = (f"TODAY'S MORNING CHECK-IN (the user's own scores, 1-10): symptom score 1 {ck['kidney']}, symptom score 2 "
                f"{ck['pelvic_floor']}. Use these for today.") if ck else "No morning check-in yet today."
     resting = paused()
-    pause_line = ("PAUSED EXERCISES (they bothered Joe; do not suggest them until the date): " +
+    pause_line = ("PAUSED EXERCISES (they bothered the user; do not suggest them until the date): " +
                   "; ".join(f"{n} until {p['until']}" for n, p in resting.items())) if resting else ""
     st = readiness.status()
     pause_line += ("\nCARDIO MACHINES (cardio type 'bike' = Peloton, 'row' = water rower; only suggest unlocked ones): " +
                    "; ".join(f"{v['name']}: {'unlocked, ' + str(v['minutes']) + ' min max' if v['ok'] else 'locked. ' + v['why']}"
                              for v in st.values()))
     entries = [e for e in lib["entries"] if e["name"] not in resting]
-    # the 4-week block format only goes in when Joe asks about the next few weeks (it is long)
+    # the 4-week block format only goes in when the user asks about the next few weeks (it is long)
     wants_block = bool(planedit.ASKS_FOR_BLOCK.search(message or ""))
     context = "\n\n".join(x for x in [planedit.INSTRUCTIONS, planedit.block_instructions(today) if wants_block else "",
                                       ck_line, pause_line,
@@ -938,7 +982,7 @@ def _block_input(preview):
 
 @app.post("/api/plan/block")
 def apply_block(p: BlockPlan):
-    """Joe tapped Apply on the coach's 4-week plan. Checked again here, so only a valid block is ever saved."""
+    """The user tapped Apply on the coach's 4-week plan. Checked again here, so only a valid block is ever saved."""
     today = datetime.date.fromisoformat(history.local_today())
     block, notes = planedit.validate_block(_block_input(p.block), today, selected_sports(), readiness.status())
     if not block:
@@ -959,7 +1003,7 @@ class PlanChanges(BaseModel):
 
 @app.post("/api/plan/changes")
 def apply_changes(p: PlanChanges):
-    """Joe approved the coach's changes. Checked again here, so only valid ones are ever saved."""
+    """The user approved the coach's changes. Checked again here, so only valid ones are ever saved."""
     lib = get_library()
     today = history.local_today()
     plan = planedit.apply(_generate(today), planedit.overrides_for(today))
@@ -1147,7 +1191,7 @@ class CheckIn(BaseModel):
 
 @app.post("/api/checkin")
 def save_checkin(c: CheckIn):
-    """This morning's flank and pelvic floor scores. Today's plan is built from these instead of last session's."""
+    """This morning's two symptom scores. Today's plan is built from these instead of last session's."""
     history.save_checkin(DB_PATH, c.kidney, c.pelvic_floor)
     _ha_refresh_soon()
     return {"ok": True, "checkin": history.get_checkin(DB_PATH)}
@@ -1302,6 +1346,72 @@ def _start_garmin_sync():
     garmin_sync.start_background(history.local_today)
 
 
+# --- Peloton rides: the bike's numbers, sent by the sniffer board (or any script) when a ride ends ----------------
+# The upload format is described at the top of peloton.py. Rides show on Today under cardio, like a watch activity.
+
+PELOTON_CSV_MAX_BYTES = 5_000_000
+
+
+class PelotonRide(BaseModel):
+    ride_id: str | None = None
+    start: str | float | None = None
+    name: str = ""
+    source: str = ""
+    samples: list[dict] | None = None
+    summary: dict | None = None
+
+
+def _save_ride(payload):
+    try:
+        ride, warnings = peloton.build_ride(payload)
+    except peloton.RideError as e:
+        raise HTTPException(400, str(e))
+    created = peloton.store(ride)
+    return {"ok": True, "created": created, "ride": peloton.get_ride(ride["ride_id"]), "warnings": warnings}
+
+
+@app.post("/api/peloton/rides")
+def peloton_upload(r: PelotonRide):
+    return _save_ride(r.model_dump())
+
+
+@app.post("/api/peloton/rides/csv")
+async def peloton_upload_csv(request: Request, start: str | None = None, ride_id: str | None = None,
+                             name: str = "", source: str = ""):
+    """The same ride as a CSV body: a header row of sample field names (t, power_w, cadence_rpm...), one row a sample."""
+    body = await request.body()
+    if len(body) > PELOTON_CSV_MAX_BYTES:
+        raise HTTPException(413, "That CSV is too big for one ride.")
+    try:
+        samples = peloton.parse_csv(body.decode("utf-8"))
+    except UnicodeDecodeError:
+        raise HTTPException(400, "Send the CSV as UTF-8 text.")
+    except peloton.RideError as e:
+        raise HTTPException(400, str(e))
+    return _save_ride({"start": start, "ride_id": ride_id, "name": name, "source": source, "samples": samples})
+
+
+@app.get("/api/peloton/rides")
+def peloton_list(days: int = 30):
+    since = (datetime.date.fromisoformat(history.local_today()) - datetime.timedelta(days=max(1, min(days, 3650)))).isoformat()
+    return {"rides": peloton.rides(since)}
+
+
+@app.get("/api/peloton/rides/{ride_id}")
+def peloton_ride(ride_id: str):
+    ride = peloton.get_ride(ride_id, with_samples=True)
+    if not ride:
+        raise HTTPException(404, "No ride with that id.")
+    return ride
+
+
+@app.post("/api/peloton/rides/ignore")
+def peloton_ignore(a: ActivityIds):
+    """'Not a ride' (a test upload, say): it stops being offered on Today."""
+    peloton.mark(a.ids, "ignored")
+    return {"ok": True}
+
+
 # --- Home Assistant: sensors and the morning reminder --------------------------------------------------------------
 
 def streak():
@@ -1366,7 +1476,7 @@ def _maybe_remind():
     if history.get_checkin(DB_PATH) or today in _logged_dates():
         return
     ha.notify(r["service"], "How do you feel today?",
-              "Tap to check in your kidney and pelvic floor scores. Today's plan adapts to them.")
+              "Tap to log your morning check-in scores. Today's plan adapts to them.")
     library.save_settings({"reminder": {**r, "sent": today}})
 
 
@@ -1384,7 +1494,7 @@ def _pt_message():
     if open_q:
         msg += f" You have {len(open_q)} question{'s' if len(open_q) != 1 else ''} to ask: open the app to see them."
     if insights.bio_settings()["enabled"]:
-        msg += " Biofeedback today? Log the readings after."
+        msg += " Readings today? Log them after the session."
     return msg
 
 
@@ -1399,7 +1509,7 @@ def _maybe_water_nudge():
     st = wellness.water_status(DB_PATH, now.date())
     if st["total"] < st["goal"] / 2:
         ha.notify(service, "Time for some water 💧",
-                  f"You're at {st['total']:g} of {st['goal']} oz today. A glass now keeps your kidney happy.")
+                  f"You're at {st['total']:g} of {st['goal']} oz today. A glass now keeps you on track.")
     library.save_settings({"water": {**(library.load_settings().get("water") or {}), "sent": today}})
 
 
@@ -1907,13 +2017,13 @@ class SymptomLog(BaseModel):
 
 @app.get("/workout/today")
 def get_todays_workout():
-    """Claude Terminal can call this to see what Joe is supposed to do today."""
+    """Claude Terminal can call this to see what the user is supposed to do today."""
     return todays_workout()
 
 
 @app.post("/workout/log")
 def log_symptoms(log: SymptomLog):
-    """Claude Terminal can call this to log Joe's symptoms and force the engine to adapt."""
+    """Claude Terminal can call this to log the user's symptom scores and force the engine to adapt."""
     conn = sqlite3.connect(DB_PATH)
     conn.execute("""
         INSERT INTO daily_logs (date, completed, rpe, pelvic_floor_tightness, kidney_flank_pain, notes, executed_workout)
