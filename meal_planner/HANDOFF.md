@@ -21,7 +21,7 @@ Copy the structure of `C:\AntiGravity\WorkoutTracker` (read these first): `confi
 
 ## Later (not v1)
 - Cart handoff to King Soopers/Kroger (API, may need approval).
-- Pull training-day load from the workout app to adjust portions.
+- Pull training-day load from the workout app to adjust portions. (Done in 0.4.0: optional, off by default, today only; see `training_load.py`.)
 - Feed the Daily Briefing add-on (today's meals) and the Claude assistant add-on.
 
 ## Notes

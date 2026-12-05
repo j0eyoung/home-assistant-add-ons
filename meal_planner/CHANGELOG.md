@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.4.0 - Plan Around Today's Workout
+
+### 🌟 Features
+* **Meals that follow your training day.** Turn on **Plan around today's workout** on the add-on's Configuration tab and the planner reads today's workout from the Workout Tracker add-on. On a strength day, or a cardio day of 45 minutes or more, the meals Claude writes for today get slightly bigger portions and a protein-forward dinner. On a rest or recovery day they come out a little lighter. A shorter cardio day changes nothing.
+* **A note on the Plan tab says why.** When the setting is on, today shows a small tag such as "Strength day" with what it changes. The same line appears when you ask Claude for a swap or plan the week.
+* The setting is **off** until you turn it on. With it off, nothing is read and plans are exactly as before.
+
+### 🔧 Improvements
+* Only today is adjusted, because the workout add-on only says what today's workout is. The rest of a week plan is not changed and no workout is guessed.
+* The planner only reads the workout; it never changes anything in the Workout Tracker or in Home Assistant. If the workout add-on is stopped or missing, the planner works as usual and simply shows no tag.
+* After you log your workout the day still counts as the kind of day it was.
+* Portions are a nudge, not a target: there are still no nutrition goals, and you can swap any meal as before.
+
 ## 0.3.2 - Home Assistant List, Camera and Claude Fixes
 
 ### 🌟 Features

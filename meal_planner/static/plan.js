@@ -38,6 +38,7 @@ async function renderPlan() {
         <p>Claude can plan breakfast, lunch and dinner around what's in your pantry, what expires soon and your favourites.</p>
         <button type="button" class="btn primary" data-act="plan-week">${icon("sparkle")} Plan the week</button></section>` : ""}
     <section class="day" aria-label="${esc(fmtDay(d.date, { weekday: "long", month: "long", day: "numeric" }))}">
+      ${loadNote(d)}
       ${SLOTS.map(s => mealCard(d, s)).join("")}
       ${dayFoot(d)}
     </section>`;
@@ -53,6 +54,21 @@ function dayChip(x) {
     aria-pressed="${x.date === P.sel}" aria-label="${esc(fmtDay(x.date, { weekday: "long", month: "long", day: "numeric" }))}">
     <span class="dw">${x.date === t ? "Today" : esc(fmtDay(x.date, { weekday: "short" }))}</span>
     <span class="dn">${parseISO(x.date).getDate()}</span><span class="dots" aria-hidden="true">${dots}</span></button>`;
+}
+
+// Today's training from the workout add-on: only sent for today, and only when the link is turned on.
+function loadNote(d) {
+  const t = d.training;
+  return t ? `<p class="load-note"><span class="tag load">${icon("dumbbell")} ${esc(t.label)}</span><span>${esc(t.detail)}</span></p>` : "";
+}
+// What today's training changes, for the sheets that ask Claude: one meal (slot given) or the week. "" when nothing does.
+function loadLine(date, slot) {
+  const day = P.days.find(x => x.date === date), t = day && day.training;
+  if (!t || t.load === "moderate") return "";
+  const what = t.load === "heavy"
+    ? (slot === "dinner" ? "a bigger, protein-forward dinner" : slot ? "a slightly bigger portion" : "today's meals get bigger portions and a protein-forward dinner")
+    : (slot ? "a slightly lighter meal" : "today's meals come out a little lighter");
+  return ` Today is a ${esc(t.label.toLowerCase())}: ${what}.`;
 }
 
 function genNote(g) {
@@ -181,7 +197,7 @@ async function weekSheet() {
     body: `<p class="lede">Claude plans breakfast, lunch and dinner for ${esc(range)} around your pantry, what expires soon, your favourites and what things cost you.</p>
       <label class="field"><span>Anything Claude should know?</span>
         <textarea id="wk-notes" rows="3" placeholder="Guests on Friday, busy Wednesday, more soups…">${esc(P.notes)}</textarea></label>
-      <p class="muted small">This replaces the meals already planned for those days. Your shopping list updates when it's done.</p>
+      <p class="muted small">This replaces the meals already planned for those days. Your shopping list updates when it's done.${start === t ? loadLine(t) : ""}</p>
       <div id="claude-slot"></div>`,
     foot: `<button type="button" class="btn line" data-rebuild>${icon("refresh")} Rebuild list</button>
       <button type="button" class="btn primary" data-gen>${icon("sparkle")} Plan ${esc(fmtDay(start, { month: "short", day: "numeric" }))}–${esc(fmtDay(end, { day: "numeric" }))}</button>`,
@@ -233,7 +249,7 @@ function swapSheet(at) {
     body: `${meal ? `<p class="lede">Instead of ${esc(meal.name)}.</p>` : ""}
       <label class="field"><span>Anything in mind?</span><input id="hint" maxlength="300" placeholder="Something quick, uses the spinach…" enterkeyhint="go"></label>
       <div class="chips" role="group" aria-label="Ideas">${HINTS.map(x => `<button type="button" class="chip" data-hint="${esc(x)}">${esc(x)}</button>`).join("")}</div>
-      <p class="muted small">Claude writes a recipe for ${people(n)} and the shopping list updates.</p>`,
+      <p class="muted small">Claude writes a recipe for ${people(n)} and the shopping list updates.${loadLine(day.date, slot)}</p>`,
     foot: `<button type="button" class="btn line" data-pick>${icon("card")} My recipes</button>
       <button type="button" class="btn primary" data-go>${icon("sparkle")} Ask Claude</button>`,
   });

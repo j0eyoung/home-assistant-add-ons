@@ -80,6 +80,7 @@ const ICONS = {
   list: '<path d="M9 6.5h11M9 12h11M9 17.5h11"/><circle cx="4.5" cy="6.5" r="1.1" class="f"/><circle cx="4.5" cy="12" r="1.1" class="f"/><circle cx="4.5" cy="17.5" r="1.1" class="f"/>',
   pause: '<path d="M9 6v12M15 6v12"/>',
   play: '<path d="M8 5.5v13l10.5-6.5z"/>',
+  dumbbell: '<path d="M7 8v8M17 8v8M3.5 10.5v3M20.5 10.5v3M7 12h10"/>',
 };
 const icon = (name, cls = "") => `<svg class="ic ${cls}" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${ICONS[name] || ""}</svg>`;
 

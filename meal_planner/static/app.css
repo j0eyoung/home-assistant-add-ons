@@ -219,6 +219,9 @@ input[type=checkbox] { width: 22px; height: 22px; min-height: 0; accent-color: v
 .meal.empty .actions { flex-wrap: wrap; padding: 10px 16px 14px; }
 .meal.empty .actions .btn { flex: 1 1 auto; }
 .day-foot { text-align: center; color: var(--ink-2); font-size: 14px; margin: 4px 0 18px; }
+/* Today's training from the workout add-on: a short tag, then what it changes. The sentence wraps under the tag. */
+.load-note { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; color: var(--ink-2); font-size: 14px; margin: 0 0 12px; }
+.tag.load { background: var(--tomato-soft); color: var(--tomato-ink); }
 
 .note-card { display: flex; gap: 12px; align-items: flex-start; background: var(--card); border-radius: var(--r); box-shadow: var(--shadow-1); padding: 14px 16px; margin: 6px 0 14px; }
 .note-card p { color: var(--ink-2); font-size: 15px; margin-top: 2px; }

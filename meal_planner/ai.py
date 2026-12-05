@@ -161,9 +161,11 @@ def _prices_line(prices):
     return f"Recent prices the cook paid: {json.dumps(list(prices)[:40])}.\n" if prices else ""
 
 
-def generate_week(dates, headcounts, pantry_names, avoid=(), notes="", use_soon=(), favorites=(), prices=()):
+def generate_week(dates, headcounts, pantry_names, avoid=(), notes="", use_soon=(), favorites=(), prices=(),
+                  training_line=""):
     """headcounts: {date: {slot: people}}. Returns (items, skipped) where items are
-    {"date","slot","recipe"} or {"date","slot","saved_recipe": name}."""
+    {"date","slot","recipe"} or {"date","slot","saved_recipe": name}. `training_line` is the optional
+    training-day hint (training_load.prompt_line); empty leaves the prompt exactly as it was."""
     days = [{"date": d, "people": headcounts.get(d, {})} for d in dates]
     fav = (f"The cook's FAVOURITE recipes: reuse 2-4 of them this week where they fit (to reuse one, return "
            f"\"saved_recipe\": \"<exact name>\" instead of \"recipe\"): {json.dumps(list(favorites)[:40])}.\n"
@@ -172,7 +174,7 @@ def generate_week(dates, headcounts, pantry_names, avoid=(), notes="", use_soon=
         f"Plan breakfast, lunch and dinner for these days. `people` gives the number of people eating each meal; "
         f"write each recipe for that many servings: {json.dumps(days)}.\n"
         f"Pantry on hand: {json.dumps(sorted(pantry_names)[:150])}.\n"
-        f"{_use_soon_line(list(use_soon))}{fav}{_prices_line(prices)}"
+        f"{_use_soon_line(list(use_soon))}{fav}{_prices_line(prices)}{training_line}"
         f"Avoid repeating recent meals: {json.dumps(list(avoid)[:40])}.\n"
         f"Extra notes: {notes or 'none'}.\n"
         f"Return JSON: a list of {{\"date\":\"YYYY-MM-DD\",\"slot\":\"breakfast|lunch|dinner\",\"recipe\":{RECIPE_SHAPE}}}."
@@ -191,9 +193,10 @@ def generate_week(dates, headcounts, pantry_names, avoid=(), notes="", use_soon=
     return items, bad
 
 
-def regenerate_meal(date, slot, headcount, pantry_names, current_name="", hint="", use_soon=(), prices=(), timeout=270):
+def regenerate_meal(date, slot, headcount, pantry_names, current_name="", hint="", use_soon=(), prices=(), timeout=270,
+                    training_line=""):
     """One meal. Two tries at most, both inside `timeout` seconds, so the page (which waits 5 minutes) always gets an
-    answer instead of giving up while Claude is still working."""
+    answer instead of giving up while Claude is still working. `training_line`: as in generate_week."""
     deadline, fish = time.monotonic() + timeout, False
     for _ in range(2):
         left = deadline - time.monotonic()
@@ -202,7 +205,7 @@ def regenerate_meal(date, slot, headcount, pantry_names, current_name="", hint="
         prompt = (
             f"Suggest ONE {slot} for {date} for {headcount} people, different from '{current_name}'. "
             f"Pantry: {json.dumps(sorted(pantry_names)[:150])}. Hint: {hint or 'none'}.\n"
-            f"{_use_soon_line(list(use_soon))}{_prices_line(prices)}"
+            f"{_use_soon_line(list(use_soon))}{_prices_line(prices)}{training_line}"
             f"Return JSON: {RECIPE_SHAPE}"
         )
         r = _first(_ask(prompt, timeout=left))

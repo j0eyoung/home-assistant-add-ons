@@ -25,6 +25,7 @@ import kitchen
 import pantry
 import recipes as rx
 import sources
+import training_load
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SLOTS = ["breakfast", "lunch", "dinner"]
@@ -373,7 +374,9 @@ def plan(start: Optional[str] = None):
     for d in dates:
         day_meals = {s: meals.get((d, s)) for s in SLOTS}
         costs = [m["meal_cost"] for m in day_meals.values() if m and m["meal_cost"]]
-        out.append({"date": d, "people": hc[d], "meals": day_meals, "cost": round(sum(costs), 2) if costs else None})
+        # training: today's load from the workout add-on's sensor (None for other days and when the link is off)
+        out.append({"date": d, "people": hc[d], "meals": day_meals, "cost": round(sum(costs), 2) if costs else None,
+                    "training": training_load.for_date(d)})
     return out
 
 
@@ -526,21 +529,29 @@ def _favorite_ids():
         "SELECT id, name FROM recipes WHERE saved=1 ORDER BY favorite DESC, id DESC LIMIT 200")}
 
 
+def _training_line(date, slot=None):
+    """Claude's hint for a training or rest day. Only today's load is known, so every other date gets ""."""
+    return training_load.prompt_line(training_load.for_date(date), date, slot)
+
+
 def _run_generation(start, notes):
     try:
         dates = week_dates(start)
         hc = headcounts(dates)
+        today = datetime.date.today().isoformat()
         recent = [r["name"] for r in db.rows(
             "SELECT r.name FROM plan_meals pm JOIN recipes r ON r.id=pm.recipe_id WHERE pm.date >= ? "
             "GROUP BY r.name ORDER BY max(pm.date) DESC LIMIT 40",
             ((datetime.date.today() - datetime.timedelta(days=21)).isoformat(),))]
         saved = _favorite_ids()
         favs = [r["name"] for r in db.rows("SELECT name FROM recipes WHERE favorite=1 ORDER BY id DESC LIMIT 40")]
-        items, bad = ai.generate_week(dates, hc, pantry.names(), recent, notes, use_soon(), favs, price_hints())
+        items, bad = ai.generate_week(dates, hc, pantry.names(), recent, notes, use_soon(), favs, price_hints(),
+                                      training_line=_training_line(today) if today in dates else "")
         for b in bad:                   # Claude slipped in ocean fish: replace just that meal
             try:
                 r = ai.regenerate_meal(b["date"], b["slot"], hc[b["date"]][b["slot"]], pantry.names(),
-                                       b["recipe"].get("name", ""), "no fish at all", use_soon(), price_hints())
+                                       b["recipe"].get("name", ""), "no fish at all", use_soon(), price_hints(),
+                                       training_line=_training_line(b["date"], b["slot"]))
                 items.append({"date": b["date"], "slot": b["slot"], "recipe": r})
             except Exception:
                 _gen["skipped"] += 1
@@ -607,7 +618,8 @@ def regen_meal(req: MealReq):
         cur = db.rows("SELECT r.name FROM plan_meals pm JOIN recipes r ON r.id=pm.recipe_id "
                       "WHERE pm.date=? AND pm.slot=?", (d, slot))
         r = guarded(ai.regenerate_meal, d, slot, people, pantry.names(),
-                    cur[0]["name"] if cur else "", req.hint, use_soon(), price_hints())
+                    cur[0]["name"] if cur else "", req.hint, use_soon(), price_hints(),
+                    training_line=_training_line(d, slot))
         rid = save_or_reuse({**r, "origin": "claude"})
     db.run("INSERT OR REPLACE INTO plan_meals(date,slot,recipe_id,headcount,cooked) VALUES(?,?,?,?,0)",
            (d, slot, rid, people))
@@ -1002,6 +1014,9 @@ def sync_loop():
                 sources.recipeapi_sync(sources.daily_calls())
         except Exception as e:
             print(f"Recipe API sync failed: {e}", flush=True)
+        # Training-day link (does nothing when it is off): read the day's workout now and then, so the kind of day
+        # is still known after the workout is logged and the sensor only says "Done".
+        training_load.today()
         time.sleep(1800)
 
 

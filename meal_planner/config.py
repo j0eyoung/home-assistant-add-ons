@@ -10,6 +10,7 @@ _DEFAULTS = {
     "s3_endpoint": "", "s3_bucket": "", "s3_access_key": "", "s3_secret_key": "", "s3_region": "auto",
     "s3_prefix": "meals/images",
     "todo_entity": "todo.shopping_list", "notify_service": "", "prep_reminder_time": "20:00",
+    "training_load_sync": False, "training_load_entity": "sensor.workout_today",
 }
 
 

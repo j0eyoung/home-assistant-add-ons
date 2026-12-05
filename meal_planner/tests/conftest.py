@@ -54,6 +54,7 @@ import claude_cli  # noqa: E402
 import config      # noqa: E402
 import db          # noqa: E402
 import ha          # noqa: E402
+import training_load  # noqa: E402
 
 from starlette.testclient import TestClient  # noqa: E402
 
@@ -103,6 +104,7 @@ def fresh(tmp_path, monkeypatch):
     monkeypatch.setattr(claude_cli, "subprocess", _NoCLI)
     monkeypatch.setattr(claude_cli, "_status_cache", (0.0, {}))
     api._gen.update(status="idle", message="", skipped=0, finished=None)
+    training_load.reset()
     yield
     wait_generation(timeout=15)       # never leave a generation thread writing into the next test's database
 
@@ -186,7 +188,8 @@ class FakeHA:
         if method == "GET" and path.startswith("/states/"):
             ent = urllib.parse.unquote(path[len("/states/"):])
             if ent in self.states:
-                return {"entity_id": ent, "state": self.states[ent]}
+                st = self.states[ent]           # a plain state, or the whole state object (timestamps, attributes)
+                return {"entity_id": ent, **st} if isinstance(st, dict) else {"entity_id": ent, "state": st}
             if ent not in self.lists:
                 raise self._err(url, 404, "Entity not found.")
             return {"entity_id": ent, "state": str(len(self.items(ent, "needs_action")))}

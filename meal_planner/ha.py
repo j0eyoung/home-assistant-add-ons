@@ -1,4 +1,5 @@
-"""Home Assistant bridge (Supervisor proxy): the shopping list's to-do sync and the prep reminder."""
+"""Home Assistant bridge (Supervisor proxy): the shopping list's to-do sync, the prep reminder, and reading one
+entity's state (the training-day link)."""
 import json
 import math
 import os
@@ -16,6 +17,7 @@ SUPERVISOR_CORE = "http://supervisor/core/api"
 NEEDS, DONE, GONE = "needs_action", "completed", "gone"
 _TODO_RE = re.compile(r"^todo\.[a-z0-9_]+$")
 _SERVICE_RE = re.compile(r"^[a-z0-9_]+\.[a-z0-9_]+$")
+_ENTITY_RE = _SERVICE_RE                    # sensor.workout_today has the same shape
 _sync_lock = threading.Lock()
 
 
@@ -52,7 +54,7 @@ def _message(e):
     return f"Home Assistant said: {text}" if text else f"Home Assistant answered with an error ({e.code})."
 
 
-def _call(method, path, body=None):
+def _call(method, path, body=None, timeout=10):
     token = _token()
     if not token:
         raise RuntimeError("Not running inside Home Assistant.")
@@ -60,7 +62,7 @@ def _call(method, path, body=None):
                                  data=json.dumps(body).encode() if body is not None else None,
                                  headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"})
     try:
-        with urllib.request.urlopen(req, timeout=10) as r:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
             raw = r.read()
     except urllib.error.HTTPError as e:
         raise HAError(e.code, _message(e))
@@ -70,6 +72,20 @@ def _call(method, path, body=None):
         return json.loads(raw) if raw else None
     except ValueError:
         return None
+
+
+def get_state(entity_id):
+    """One entity's state from Home Assistant, read only: {"state": ..., "attributes": {...}}, or None when it
+    can't be read (no such entity, Home Assistant not reachable, not running inside Home Assistant). Never raises:
+    what reads it (the training-day link) is optional and the planner must work without it."""
+    ent = str(entity_id or "").strip().lower()
+    if not _ENTITY_RE.match(ent):
+        return None
+    try:
+        st = _call("GET", "/states/" + urllib.parse.quote(ent), timeout=5)
+    except Exception:
+        return None
+    return st if isinstance(st, dict) and isinstance(st.get("state"), str) else None
 
 
 # --- To-do list sync -------------------------------------------------------------------------------------------

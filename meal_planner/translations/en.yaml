@@ -19,6 +19,15 @@ configuration:
   prep_reminder_time:
     name: Prep reminder time
     description: Time (HH:MM) of the night-before reminder about tomorrow's meals.
+  training_load_sync:
+    name: Plan around today's workout
+    description: >-
+      Off by default. When on, the planner reads today's workout from the Workout Tracker add-on (read only) and
+      meals Claude writes for today get bigger portions and a protein-forward dinner on a strength or long cardio
+      day, and come out a little lighter on a rest day. Only today is known; other days are not changed.
+  training_load_entity:
+    name: Workout sensor
+    description: The Home Assistant sensor with today's workout. Leave as sensor.workout_today for the Workout Tracker add-on.
   usda_api_key:
     name: USDA FoodData Central key
     description: >-
