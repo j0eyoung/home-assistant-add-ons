@@ -11,6 +11,10 @@
 ### 🌟 Features
 * **Hard limits per order.** Two new options on the Configuration tab: `max_order_value` (dollars) and `max_order_shares` (shares, or option contracts). An order over either limit is refused before anything is sent, on the web terminal and the classic screens, and the order review warns you first. Option contracts count as 100 shares of value. Selling shares you hold, or buying back a short you hold, is never stopped, so a limit can't trap you in a position. Both start at 0, which means no limit.
 
+### 🔧 Improvements
+* Long words and links in messages, key figures, panel titles and headlines now wrap on a phone instead of running off the screen.
+* Links from news and company data open only as web addresses.
+
 ### 🐞 Fixes
 * **The classic screens now ask for the trade PIN too.** With `ui: classic`, orders were sent without the trade PIN, even in live mode. They now ask for it exactly like the web terminal (and let you create one with your first live order), and `reset_trade_pin` works there as well.
 * **A live IB Gateway login always asks for the PIN.** If the IB Gateway the terminal connects to is logged in to a live account while the add-on is set to paper (for example `ibkr_port` set to the live port), the order review now says so in red, marks it LIVE and asks for your trade PIN.
@@ -21,10 +25,6 @@
 * **Realized gains with fractional shares.** Selling fractional shares could leave a tiny leftover lot that later showed up as an extra closed trade with almost no profit, throwing off the trade count and win rate.
 * Removing a price alert can no longer remove or duplicate the wrong alert.
 * Collected data in a folder (`store_type: folder`) can only be read from and written to inside that folder.
-
-### 🔧 Improvements
-* Long words and links in messages, key figures, panel titles and headlines now wrap on a phone instead of running off the screen.
-* Links from news and company data open only as web addresses.
 
 ## 0.6.0 - A New Look: Your Desk as an Annual Report
 

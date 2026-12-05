@@ -25,12 +25,6 @@
 
 ## 0.8.4 - Right Day in the Evening, Safer Exports
 
-### 🐞 Fixes
-* **The app thought it was tomorrow every evening.** "Today" and "this month" were worked out in UTC, so from 5 pm in Colorado the app was already on the next day, and on the last evening of a month the dashboard opened on next month with nothing in it. Both now follow your own time zone.
-* **Bank files with impossible dates or amounts are skipped.** A row dated the 45th of the 13th month, or with an absurd amount, used to be saved anyway. Those rows are now counted as invalid and left out.
-* **A new manual account needs a name.** Leaving the name blank used to create an account called "undefined".
-* A category change that points at a category that doesn't exist is now refused instead of saved.
-
 ### 🔧 Improvements
 * **Exported CSVs are safe to open in Excel.** A bank description, store or note that starts with `=`, `+`, `-` or `@` now gets a leading apostrophe, so Excel shows it as text instead of running it as a formula.
 * **Ask and the read-only query stop at their row limit.** A question that would return an endless list no longer fills the add-on's memory before it is cut short.
@@ -39,21 +33,27 @@
 * The access token for Daily Briefing and scripts is checked in a way that doesn't leak how much of it was right.
 * Updated the web server's request-reading library to fix a known way to tie it up with a crafted request.
 
-## 0.8.3 - All the History Your Bank Has
-
 ### 🐞 Fixes
-* **History only went back about 90 days before you connected.** SimpleFIN hands out 90 days per request, and the first sync asked for a year in one go, so the rest never came. The app now goes back 90 days at a time, almost two years' worth each day, until your banks have nothing older, and the new charges get categorized as they come in. How far back depends on the bank.
+* **The app thought it was tomorrow every evening.** "Today" and "this month" were worked out in UTC, so from 5 pm in Colorado the app was already on the next day, and on the last evening of a month the dashboard opened on next month with nothing in it. Both now follow your own time zone.
+* **Bank files with impossible dates or amounts are skipped.** A row dated the 45th of the 13th month, or with an absurd amount, used to be saved anyway. Those rows are now counted as invalid and left out.
+* **A new manual account needs a name.** Leaving the name blank used to create an account called "undefined".
+* A category change that points at a category that doesn't exist is now refused instead of saved.
+
+## 0.8.3 - All the History Your Bank Has
 
 ### 🔧 Improvements
 * Accounts shows how far back your history goes and whether older history is still coming in, and each account shows the date its transactions start.
 * Charges you already imported from a bank file, or moved over when merging a reconnected account, aren't added a second time.
-## 0.8.2 - Right Payday for Twice-a-Month Pay
 
 ### 🐞 Fixes
-* **Until payday showed the wrong day for pay that comes twice a month.** It guessed the days from your last paycheck, so a paycheck moved to a Friday by a weekend threw every later date off (the 12th instead of the 14th). It now works out the rule from your recent paychecks, like "the 14th and the day before the last day", and moves a payday that falls on a weekend or bank holiday to the business day before. Pay that comes every week or two, or once a month, follows the same weekend and holiday rule.
+* **History only went back about 90 days before you connected.** SimpleFIN hands out 90 days per request, and the first sync asked for a year in one go, so the rest never came. The app now goes back 90 days at a time, almost two years' worth each day, until your banks have nothing older, and the new charges get categorized as they come in. How far back depends on the bank.
+## 0.8.2 - Right Payday for Twice-a-Month Pay
 
 ### 🔧 Improvements
 * The Plan tab's Income section says which days of the month your paychecks come on.
+
+### 🐞 Fixes
+* **Until payday showed the wrong day for pay that comes twice a month.** It guessed the days from your last paycheck, so a paycheck moved to a Friday by a weekend threw every later date off (the 12th instead of the 14th). It now works out the rule from your recent paychecks, like "the 14th and the day before the last day", and moves a payday that falls on a weekend or bank holiday to the business day before. Pay that comes every week or two, or once a month, follows the same weekend and holiday rule.
 
 ## 0.8.1 - Pets, Nicotine and Easier New Categories
 
