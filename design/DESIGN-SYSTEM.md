@@ -8,7 +8,7 @@ and the shared components follow. Meal Planner's "Recipe card", Budget's look an
 |---|---|
 | `design/ds.css` | Tokens (spacing, type scale, radius, hit areas, motion, light and dark colours) and the components. |
 | `design/ds.js` | `window.DS`: safe element building, the ingress API call, toasts with Undo, sheets, confirm, the tab bar, money and date formatting. Plain script, no build step. |
-| `design/style.html` | The living style page: every token and component, light or dark, in each add-on's theme. Serve the repo root (`python -m http.server`) and open `/design/style.html`. |
+| `design/style.html` | The living style page: every token and component, light or dark, in the shared defaults or the theme of an add-on that uses it (House Projects today). Serve the repo root (`python -m http.server`) and open `/design/style.html`. |
 | `design/adopters.json` | Which add-ons use it and where their copy lives. |
 | `scripts/sync_design.py` | Copies `ds.css` and `ds.js` into an add-on; `--check` reports copies that were edited by hand. |
 | `scripts/check_contrast.py` | Checks every text/background token pair is at least 4.5:1, in light and dark, for the defaults or an add-on's theme. |
@@ -26,7 +26,9 @@ existing `COPY . .` brings them in; nothing else changes in the Dockerfile.
 Why a copy and not the repo root as the build context (or a buildx named context): the image for a given add-on
 version then always contains the design system it was tested with. A change to `design/` reaches an add-on only when
 that add-on is synced, bumped and released with its own changelog line, so one design tweak can't silently change
-nine add-ons under unchanged version numbers. It also keeps every add-on buildable on its own by Home Assistant.
+another add-on's pages under unchanged version numbers. It also keeps every add-on buildable on its own by Home
+Assistant. The repo has nine add-ons today: eight with pages (House Projects, which uses the design system, and the
+seven under "Still to adopt" below) and IB Gateway, which has no pages.
 
 The `design-check` job in `build.yml` runs `sync_design.py --check` on every push. It fails only when a copy was
 edited by hand (same version as `design/`, different content) or is missing; a copy on an older version is listed as
@@ -107,6 +109,9 @@ what an add-on adds on top (its theme tokens and the few components particular t
 header, tab bar, sheets, lists, forms, toasts and empty states.
 
 ### Still to adopt (not done, to keep each change reviewable)
+
+`design/adopters.json` lists one add-on today, House Projects. These seven have pages but don't use the design
+system yet; each goes into `adopters.json` when it adopts it (step 1 above).
 
 | Add-on | Front end | Steps particular to it |
 |---|---|---|
