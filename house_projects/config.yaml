@@ -1,6 +1,6 @@
 name: "House Projects"
 description: "Room-by-room house updates: picks and their options, prices and stores, a decision log, a measure-first list, a shopping list by store that phone and laptop share, planned against spent, and an auction watch list."
-version: "0.1.0"
+version: "0.1.1"
 slug: "house_projects"
 image: "ghcr.io/j0eyoung/{arch}-ha-house-projects"
 arch:

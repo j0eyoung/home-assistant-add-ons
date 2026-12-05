@@ -1,5 +1,8 @@
 import json
+import os
 import pathlib
+
+import pytest
 
 import db
 import importer
@@ -8,7 +11,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 
 def item(client, room, **kw):
-    body = {"room_id": room["id"], "name": "Ceiling fan", "status": "buy", "price": 100, "store": "Home Depot"} | kw
+    body = {"room_id": room["id"], "name": "Bookcase", "status": "buy", "price": 100, "store": "Hardware Hut"} | kw
     r = client.post("/api/items", json=body)
     assert r.status_code == 200, r.text
     return r.json()
@@ -55,32 +58,32 @@ def test_status_change_stamps_date_and_logs_drop(client, room):
     p = client.patch(f"/api/items/{it['id']}", json={"status": "dropped"}).json()
     assert p["status"] == "dropped" and p["status_date"]
     decs = state(client)["decisions"]
-    assert decs[-1]["text"] == "Dropped Ceiling fan." and decs[-1]["auto"] == 1
+    assert decs[-1]["text"] == "Dropped Bookcase." and decs[-1]["auto"] == 1
 
 
 def test_alternates_swap_and_undo(client, room):
-    it = item(client, room, status="choose", name="Collins fan", price=519.2)
-    r = client.post(f"/api/items/{it['id']}/alternates", json={"name": "Dempsey fan", "price": 232.76}).json()
+    it = item(client, room, status="choose", name="Oak bookcase", price=310.4)
+    r = client.post(f"/api/items/{it['id']}/alternates", json={"name": "Pine bookcase", "price": 96.15}).json()
     alt = r["alternates"][0]
     used = client.post(f"/api/items/{it['id']}/use-alternate", json={"alternate_id": alt["id"]}).json()
-    assert used["item"]["name"] == "Dempsey fan" and used["item"]["status"] == "buy"
-    assert used["item"]["alternates"][0]["name"] == "Collins fan"
-    assert state(client)["decisions"][-1]["text"] == "Picked Dempsey fan over Collins fan."
+    assert used["item"]["name"] == "Pine bookcase" and used["item"]["status"] == "buy"
+    assert used["item"]["alternates"][0]["name"] == "Oak bookcase"
+    assert state(client)["decisions"][-1]["text"] == "Picked Pine bookcase over Oak bookcase."
     undo = client.post(f"/api/items/{it['id']}/use-alternate", json={
         "alternate_id": alt["id"], "status": used["prev_status"], "remove_decision": used["decision_id"]}).json()
-    assert undo["item"]["name"] == "Collins fan" and undo["item"]["status"] == "choose"
+    assert undo["item"]["name"] == "Oak bookcase" and undo["item"]["status"] == "choose"
     assert state(client)["decisions"] == []
     assert client.delete(f"/api/alternates/{alt['id']}").json()["alternates"] == []
 
 
 def test_measure_moves_item_to_buy(client, room):
-    it = client.post("/api/items", json={"room_id": room["id"], "name": "Crate", "status": "measure",
-                                         "measures": ["Sill height", "Dog sitting height"]}).json()
+    it = client.post("/api/items", json={"room_id": room["id"], "name": "Shoe rack", "status": "measure",
+                                         "measures": ["Hall width", "Door swing"]}).json()
     ms = [m for m in state(client)["measures"] if m["item_id"] == it["id"]]
     assert len(ms) == 2
-    r1 = client.patch(f"/api/measures/{ms[0]['id']}", json={"result": "33.5 in"}).json()
+    r1 = client.patch(f"/api/measures/{ms[0]['id']}", json={"result": "40.25 in"}).json()
     assert r1["measure"]["done_on"] and r1["moved"] is None
-    r2 = client.patch(f"/api/measures/{ms[1]['id']}", json={"result": "31 in"}).json()
+    r2 = client.patch(f"/api/measures/{ms[1]['id']}", json={"result": "11.5 in"}).json()
     assert r2["moved"] == {"item_id": it["id"], "from": "measure", "to": "buy"}
     s = state(client)
     assert next(i for i in s["items"] if i["id"] == it["id"])["status"] == "buy"
@@ -92,15 +95,15 @@ def test_measure_moves_item_to_buy(client, room):
 
 
 def test_shop_tick_finish_undo(client, room):
-    a = item(client, room, name="Pulls", store="Walmart", price=17.97, qty=2)
-    b = item(client, room, name="Light", store="Home Depot ", price=48.97)
-    c = item(client, room, name="Lamp", store="home depot", price=40)
+    a = item(client, room, name="Hooks", store="Corner Shop", price=7.15, qty=2)
+    b = item(client, room, name="Light", store="Hardware Hut ", price=52.3)
+    c = item(client, room, name="Lamp", store="hardware hut", price=40)
     assert client.post("/api/shop/tick", json={"item_id": a["id"], "in_cart": True}).json()["in_cart"] == 1
     client.post("/api/shop/tick", json={"item_id": b["id"], "in_cart": True})
     client.post("/api/shop/tick", json={"item_id": c["id"], "in_cart": True})
     # ticks are on the server, so a second device sees them
     assert sum(i["in_cart"] for i in state(client)["items"]) == 3
-    ids = client.post("/api/shop/finish", json={"store": "HOME DEPOT"}).json()["ids"]
+    ids = client.post("/api/shop/finish", json={"store": "HARDWARE HUT"}).json()["ids"]
     assert sorted(ids) == sorted([b["id"], c["id"]])
     s = {i["id"]: i for i in state(client)["items"]}
     assert s[b["id"]]["status"] == "bought" and s[a["id"]]["status"] == "buy" and s[a["id"]]["in_cart"]
@@ -133,12 +136,15 @@ def test_totals(client, room):
 
 
 def test_auctions_and_settings(client, room):
-    a = client.post("/api/auctions", json={"title": "OTR microwave", "lot": "413782", "room_id": room["id"],
-                                           "current_bid": 9, "max_bid": 90, "closes_at": "2026-12-03T14:00"}).json()
-    assert a["total_at_max"] == round(90 * 1.13 * 1.0881, 2)
-    client.put("/api/settings", json={"premium_pct": 10, "tax_pct": 0})
-    assert state(client)["auctions"][0]["total_at_max"] == 99.0
-    assert client.patch(f"/api/auctions/{a['id']}", json={"status": "won", "current_bid": 40}).json()["total_now"] == 44.0
+    # sales tax starts at 0 until the user sets their own rate
+    assert state(client)["settings"] == {"premium_pct": 13.0, "tax_pct": 0.0}
+    a = client.post("/api/auctions", json={"title": "Oak bookcase", "lot": "A-1042", "room_id": room["id"],
+                                           "current_bid": 15, "max_bid": 80, "closes_at": "2026-10-30T18:30"}).json()
+    assert a["total_at_max"] == round(80 * 1.13, 2)
+    client.put("/api/settings", json={"premium_pct": 10, "tax_pct": 5})
+    assert state(client)["settings"] == {"premium_pct": 10.0, "tax_pct": 5.0}
+    assert state(client)["auctions"][0]["total_at_max"] == round(80 * 1.10 * 1.05, 2)
+    assert client.patch(f"/api/auctions/{a['id']}", json={"status": "won", "current_bid": 40}).json()["total_now"] == 46.2
     assert client.post("/api/auctions", json={"title": "x", "url": "data:text/html,hi"}).status_code == 422
     assert client.post("/api/auctions", json={"title": "x", "closes_at": "Thursday"}).status_code == 422
     assert client.post("/api/auctions", json={"title": "x", "room_id": 999}).status_code == 404
@@ -147,10 +153,10 @@ def test_auctions_and_settings(client, room):
 
 
 def test_decisions(client, room):
-    d = client.post(f"/api/rooms/{room['id']}/decisions", json={"text": "Keep the carpet", "date": "2026-11-27"}).json()
-    assert d["auto"] == 0 and d["date"] == "2026-11-27"
-    assert client.patch(f"/api/decisions/{d['id']}", json={"text": "Keep the carpet (no LVP)"}).json()["text"].endswith("LVP)")
-    assert client.post(f"/api/rooms/{room['id']}/decisions", json={"text": "x", "date": "27/11"}).status_code == 422
+    d = client.post(f"/api/rooms/{room['id']}/decisions", json={"text": "Paint the door blue", "date": "2026-10-06"}).json()
+    assert d["auto"] == 0 and d["date"] == "2026-10-06"
+    assert client.patch(f"/api/decisions/{d['id']}", json={"text": "Paint the door blue (not green)"}).json()["text"].endswith("green)")
+    assert client.post(f"/api/rooms/{room['id']}/decisions", json={"text": "x", "date": "06/10"}).status_code == 422
     assert client.delete(f"/api/decisions/{d['id']}").status_code == 200
 
 
@@ -159,10 +165,11 @@ def test_sample_import_export_round_trip(client):
     assert r["rooms_new"] == 3 and r["items_new"] == 10 and r["auctions_new"] == 1
     s = state(client)
     assert len(s["rooms"]) == 3 and len(s["items"]) == 10
-    fan = next(i for i in s["items"] if i["name"].startswith("Ceiling fan with light, 44"))
+    assert s["settings"]["tax_pct"] == 0          # the sample never sets anyone's sales tax
+    fan = next(i for i in s["items"] if i["name"].startswith("Bookcase, 5 shelves"))
     assert fan["alternates"] and fan["status"] == "measure"
     auction = s["auctions"][0]
-    assert auction["item_id"] == next(i["id"] for i in s["items"] if i["name"] == "Over-the-range microwave, stainless")
+    assert auction["item_id"] == next(i["id"] for i in s["items"] if i["name"] == "Utility sink faucet, brushed nickel")
     # loading it again changes nothing (merge skips what is there)
     again = client.post("/api/sample").json()
     assert again["items_new"] == 0 and again["items_skipped"] == 10 and again["decisions_new"] == 0
@@ -199,8 +206,8 @@ def test_import_preview_reports_problems(client):
 def test_import_merge_never_changes_existing(client, room):
     it = item(client, room, name="Fan", price=100, status="bought")
     data = {"format": "house-projects", "version": 1, "rooms": [{"name": "office", "items": [
-        {"name": "FAN", "status": "buy", "price": 5}, {"name": "Chair mat", "status": "buy", "price": 46.32}],
-        "decisions": [{"date": "2026-11-27", "text": "Desk stays"}]}]}
+        {"name": "FAN", "status": "buy", "price": 5}, {"name": "Desk lamp", "status": "buy", "price": 23.7}],
+        "decisions": [{"date": "2026-10-06", "text": "Shelf goes left of the window"}]}]}
     p = client.post("/api/import/preview", json={"data": data}).json()["plan"]
     assert p["rooms_matched"] == 1 and p["items_new"] == 1 and p["items_skipped"] == 1 and p["decisions_new"] == 1
     client.post("/api/import", json={"data": data})
@@ -211,10 +218,12 @@ def test_import_merge_never_changes_existing(client, room):
 
 
 def test_seed_file_shape_matches_importer():
-    """The real seed lives outside the repo; when it is there, it must import cleanly."""
-    seed = pathlib.Path(r"C:\AntiGravity\HomeProjects\house-updates\house-projects-seed.json")
-    if not seed.exists():
-        return
+    """A private list kept outside the repo must import cleanly. Point HOUSE_PROJECTS_SEED at the file to check it."""
+    path = os.getenv("HOUSE_PROJECTS_SEED")
+    if not path:
+        pytest.skip("HOUSE_PROJECTS_SEED is not set (the path of a House Projects .json file to check)")
+    seed = pathlib.Path(path)
+    assert seed.is_file(), f"HOUSE_PROJECTS_SEED points at {seed}, which is not a file"
     clean, problems = importer.validate(json.loads(seed.read_text(encoding="utf-8")))
     assert problems == []
     assert clean["rooms"]

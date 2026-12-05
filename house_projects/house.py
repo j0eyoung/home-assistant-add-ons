@@ -11,7 +11,7 @@ STATUS_LABELS = {"choose": "To choose", "measure": "Measure first", "buy": "To b
 SOURCES = ["buy", "gift", "have"]
 SPENT = {"ordered", "bought", "installed"}           # money has gone out (for items Joe buys)
 AUCTION_STATUSES = ["watching", "bid", "won", "lost", "passed"]
-DEFAULT_SETTINGS = {"premium_pct": 13.0, "tax_pct": 8.81}
+DEFAULT_SETTINGS = {"premium_pct": 13.0, "tax_pct": 0.0}   # sales tax is the user's local rate: set it in the menu
 
 ITEM_FIELDS = ("room_id", "name", "status", "source", "qty", "price", "paid", "store", "link", "notes", "status_date")
 ALT_FIELDS = ("name", "price", "store", "link", "notes")

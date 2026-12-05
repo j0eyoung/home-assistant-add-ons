@@ -1,66 +1,66 @@
 {
   "format": "house-projects",
   "version": 1,
-  "settings": {"premium_pct": 13, "tax_pct": 8},
   "rooms": [
     {
-      "name": "Sample: Living room",
-      "notes": "Brighter, less cable clutter, somewhere to put a drink.",
+      "name": "Sample: Den",
+      "notes": "Cosier for film nights, with room for the board games.",
       "items": [
-        {"name": "Ceiling fan with light, 44 in, matte black", "status": "measure", "source": "buy", "qty": 1, "price": 189.0,
-         "store": "Hardware store", "link": "https://example.com/fan-44",
-         "notes": "Low-profile if the ceiling is 8 ft.",
-         "measures": [{"what": "Ceiling height", "result": "", "done_on": null}],
-         "alternates": [{"name": "Ceiling fan with light, 52 in, matte black", "price": 239.0, "store": "Hardware store",
-                         "link": "https://example.com/fan-52", "notes": "Too big if the room is under 100 sq ft."}]},
-        {"name": "C-shaped side table, black metal", "status": "buy", "source": "buy", "qty": 1, "price": 44.69,
-         "store": "Hardware store", "link": "https://example.com/c-table", "notes": "Slides under the recliner arm."},
-        {"name": "Cord cover kit, 12 ft, black", "status": "bought", "source": "buy", "qty": 1, "price": 31.87,
-         "store": "Hardware store", "link": "", "notes": "", "status_date": "2026-11-20"},
-        {"name": "Floor lamp", "status": "dropped", "source": "buy", "qty": 1, "price": 79.0, "store": "Online",
-         "notes": "Kept the old one."}
+        {"name": "Bookcase, 5 shelves, walnut finish", "status": "measure", "source": "buy", "qty": 1, "price": 142.5,
+         "store": "Maple Lane Furniture", "link": "https://example.com/bookcase-5",
+         "notes": "Has to clear the window trim.",
+         "measures": [{"what": "Wall width beside the window", "result": "", "done_on": null}],
+         "alternates": [{"name": "Bookcase, 4 shelves, walnut finish", "price": 118.25, "store": "Maple Lane Furniture",
+                         "link": "https://example.com/bookcase-4", "notes": "Shorter; leaves room for a plant on top."}]},
+        {"name": "Wool throw blanket, forest green", "status": "buy", "source": "buy", "qty": 2, "price": 36.4,
+         "store": "Thistle Textiles", "link": "https://example.com/throw", "notes": "One for each armchair."},
+        {"name": "Picture ledge, oak, 3 ft", "status": "bought", "source": "buy", "qty": 1, "price": 22.15,
+         "store": "Maple Lane Furniture", "link": "", "notes": "", "status_date": "2026-10-14"},
+        {"name": "Bean bag chair, corduroy", "status": "dropped", "source": "buy", "qty": 1, "price": 64.75,
+         "store": "Online", "notes": "No floor space for it after all."}
       ],
-      "measures": [{"what": "Is the ceiling box fan-rated?", "result": "", "done_on": null}],
+      "measures": [{"what": "Does the socket behind the sofa work?", "result": "", "done_on": null}],
       "decisions": [
-        {"date": "2026-11-18", "text": "No coffee table: the room is too small. Side tables instead."},
-        {"date": "2026-11-19", "text": "Keep the smart bulbs; any new fixture takes standard E26 bulbs."}
+        {"date": "2026-10-08", "text": "The rug stays; pick colours that go with it."},
+        {"date": "2026-10-09", "text": "Games go in closed boxes on the bottom shelf."}
       ]
     },
     {
-      "name": "Sample: Kitchen",
-      "notes": "Matching stainless appliances and matte black hardware.",
+      "name": "Sample: Garage workshop",
+      "notes": "A proper bench, tools on the wall, bikes off the floor.",
       "items": [
-        {"name": "Bar pulls, 3 in, matte black, 10 pack", "status": "buy", "source": "buy", "qty": 2, "price": 17.97,
-         "store": "Online", "link": "https://example.com/pulls", "notes": "19 doors."},
-        {"name": "Under-cabinet light strip kit", "status": "buy", "source": "buy", "qty": 3, "price": 27.99,
-         "store": "Big box store", "link": "", "notes": "One per run."},
-        {"name": "Over-the-range microwave, stainless", "status": "choose", "source": "buy", "qty": 1, "price": 229.0,
-         "store": "Appliance store", "link": "https://example.com/otr", "notes": "Auction first; new only as a fallback.",
-         "alternates": [{"name": "Used over-the-range microwave from the reuse store", "price": 84.0, "store": "Reuse store",
-                         "notes": "Waiting for the 40% off day."}]},
-        {"name": "Pendant light", "status": "ordered", "source": "gift", "qty": 1, "price": 60.0, "store": "",
-         "notes": "A birthday present; don't buy."}
+        {"name": "Pegboard panel, 2 x 4 ft", "status": "buy", "source": "buy", "qty": 2, "price": 21.65,
+         "store": "Tidy Home Supply", "link": "https://example.com/pegboard", "notes": "Above the bench."},
+        {"name": "Wall-mounted bike hook", "status": "buy", "source": "buy", "qty": 3, "price": 6.85,
+         "store": "Tidy Home Supply", "link": "", "notes": "One per bike."},
+        {"name": "Utility sink faucet, brushed nickel", "status": "choose", "source": "buy", "qty": 1, "price": 97.6,
+         "store": "Brass Tap Plumbing", "link": "https://example.com/faucet",
+         "notes": "Auction first; new only if that falls through.",
+         "alternates": [{"name": "Second-hand utility sink faucet, chrome", "price": 28.35, "store": "Swap meet",
+                         "notes": "Needs new washers."}]},
+        {"name": "Folding workbench", "status": "ordered", "source": "gift", "qty": 1, "price": 75.25, "store": "",
+         "notes": "A neighbour is passing theirs on; don't buy."}
       ],
       "measures": [
-        {"what": "Range opening width", "result": "30 in", "done_on": "2026-11-21"},
-        {"what": "Floor to the cabinet above the range", "result": "", "done_on": null}
+        {"what": "Bench height", "result": "37.25 in", "done_on": "2026-10-11"},
+        {"what": "Sink depth", "result": "", "done_on": null}
       ],
-      "decisions": [{"date": "2026-11-21", "text": "Counters and backsplash wait until next year."}]
+      "decisions": [{"date": "2026-10-12", "text": "Painting waits until the spring."}]
     },
     {
-      "name": "Sample: Bathroom",
+      "name": "Sample: Sunroom",
       "items": [
-        {"name": "Medicine cabinet, 20 x 26 in, black frame", "status": "installed", "source": "buy", "qty": 1,
-         "price": 169.99, "paid": 131.39, "store": "Online", "notes": "Open box.", "status_date": "2026-11-25"},
-        {"name": "Silicone caulk, white", "status": "bought", "source": "have", "qty": 1, "price": 12.0,
-         "notes": "Already in the garage."}
+        {"name": "Hanging hammock chair, cream", "status": "installed", "source": "buy", "qty": 1,
+         "price": 88.2, "paid": 70.55, "store": "Garden Outlet", "notes": "Floor model.", "status_date": "2026-10-20"},
+        {"name": "Terracotta plant pots, set of 3", "status": "bought", "source": "have", "qty": 1, "price": 14.3,
+         "notes": "Left over from last summer."}
       ]
     }
   ],
   "auctions": [
-    {"title": "Over-the-range microwave, stainless, new in box", "lot": "SAMPLE-1", "url": "https://example.com/lot/1",
-     "house": "Local auction", "room": "Sample: Kitchen", "for_item": "Over-the-range microwave, stainless",
-     "closes_at": "2026-12-03T14:00", "current_bid": 9, "max_bid": 90, "status": "watching",
-     "notes": "Pick up within 5 days."}
+    {"title": "Utility sink faucet, chrome, new in box", "lot": "SAMPLE-1", "url": "https://example.com/lot/1",
+     "house": "Sample Auction House", "room": "Sample: Garage workshop", "for_item": "Utility sink faucet, brushed nickel",
+     "closes_at": "2026-10-30T18:30", "current_bid": 11.5, "max_bid": 46.5, "status": "watching",
+     "notes": "Pick up within 3 days."}
   ]
 }

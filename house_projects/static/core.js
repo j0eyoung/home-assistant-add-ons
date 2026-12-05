@@ -188,7 +188,7 @@
       showItem && it ? h("div", { class: "measure__for" }, "For ", it.name) : null);
 
     function openForm(value) {
-      const input = h("input", { class: "ds-input", value: value || "", placeholder: "e.g. 35.5 in",
+      const input = h("input", { class: "ds-input", value: value || "", placeholder: "e.g. 41.25 in",
         "aria-label": `Result for ${m.what}`, autocomplete: "off", enterkeyhint: "done" });
       const save = h("button", { type: "submit", class: "ds-btn ds-btn--primary" }, icon("check"), "Save");
       const form = h("form", { class: "measure__form", onsubmit: async e => {

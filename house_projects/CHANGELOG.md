@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.1 - Your Own Sales Tax
+
+### 🔧 Improvements
+* **Sales tax starts at 0 until you set your own rate.** The auction watch list used to assume one particular sales tax rate. Set your local rate (and the auction house's buyer's premium) under **Auction fees** in the menu; until you do, the watch list says that no sales tax is included yet. If you already saved your fees, or imported a file that had them, nothing changes.
+* **A new sample house.** The sample house is now a den, a garage workshop and a sunroom with made-up items, prices and shops, and loading it no longer sets your fees. The import example in the documentation and the hints in the auction form are made up too.
+
 ## 0.1.0 - Room by Room
 
 ### 🌟 Features

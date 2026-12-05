@@ -214,8 +214,8 @@
       };
       const problem = !f.name ? "Give it a name." :
         !Number.isInteger(f.qty) || f.qty < 1 || f.qty > 999 ? "How many should be a whole number from 1 to 999." :
-        Number.isNaN(f.price) ? "Price should be a number, like 48.97." :
-        Number.isNaN(f.paid) ? "Paid should be a number, like 48.97." :
+        Number.isNaN(f.price) ? "Price should be a number, like 12.49." :
+        Number.isNaN(f.paid) ? "Paid should be a number, like 12.49." :
         f.link && !/^https?:\/\//i.test(f.link) ? "A link starts with https://." : "";
       if (problem) { err.textContent = problem; err.hidden = false; return; }
       save.setAttribute("aria-busy", "true");

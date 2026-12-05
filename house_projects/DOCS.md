@@ -8,7 +8,9 @@ auction watch list.
 
 1. Install the add-on and start it. It opens from the sidebar (**House**); nothing is published on your network.
 2. Open the **⋯** menu and import your list (a House Projects `.json` file), or tap **Try the sample house**.
-3. Pin the page to your phone's home screen from the Home Assistant app if you want it one tap away in the store.
+3. If you watch auctions, set your **Sales tax %** (your local rate) and the auction house's **Buyer's premium %**
+   under **Auction fees** in the same menu. Sales tax starts at 0 until you set it.
+4. Pin the page to your phone's home screen from the Home Assistant app if you want it one tap away in the store.
 
 ## The import file
 
@@ -18,29 +20,31 @@ The same format as **Download a backup**, so a backup can always be imported aga
 {
   "format": "house-projects",
   "version": 1,
-  "settings": {"premium_pct": 13, "tax_pct": 8.81},
+  "settings": {"premium_pct": 11.5, "tax_pct": 6.5},
   "rooms": [
     {
-      "name": "Office",
-      "notes": "Dedicated office; guest bed moves to the yoga room.",
+      "name": "Den",
+      "notes": "Cosier for film nights, with room for the board games.",
       "items": [
-        {"name": "Chair mat, 36 x 48 in, clear", "status": "buy", "source": "buy", "qty": 1, "price": 46.32,
-         "store": "Walmart", "link": "https://...", "notes": "Low-pile carpet.",
-         "measures": [{"what": "Desk footprint", "result": "", "done_on": null}],
-         "alternates": [{"name": "...", "price": 39.99, "store": "...", "link": "", "notes": ""}]}
+        {"name": "Bookcase, 5 shelves, walnut finish", "status": "buy", "source": "buy", "qty": 1, "price": 142.5,
+         "store": "Maple Lane Furniture", "link": "https://...", "notes": "Has to clear the window trim.",
+         "measures": [{"what": "Wall width beside the window", "result": "", "done_on": null}],
+         "alternates": [{"name": "...", "price": 118.25, "store": "...", "link": "", "notes": ""}]}
       ],
-      "measures": [{"what": "Closet floor", "result": "24 x 24 in", "done_on": "2026-11-27"}],
-      "decisions": [{"date": "2026-11-27", "text": "Desk stays in its corner by the door."}]
+      "measures": [{"what": "Alcove depth", "result": "13.75 in", "done_on": "2026-10-06"}],
+      "decisions": [{"date": "2026-10-06", "text": "The rug stays; pick colours that go with it."}]
     }
   ],
   "auctions": [
-    {"title": "Over-the-range microwave, stainless", "lot": "413782", "url": "https://...", "house": "Roller Auctions",
-     "room": "Office", "for_item": "Chair mat, 36 x 48 in, clear", "closes_at": "2026-12-03T14:00",
-     "current_bid": 9, "max_bid": 90, "status": "watching", "notes": ""}
+    {"title": "Bookcase, 5 shelves, oak", "lot": "A-1042", "url": "https://...", "house": "Sample Auction House",
+     "room": "Den", "for_item": "Bookcase, 5 shelves, walnut finish", "closes_at": "2026-10-30T18:30",
+     "current_bid": 14.5, "max_bid": 62.5, "status": "watching", "notes": ""}
   ]
 }
 ```
 
+- `settings` is optional: `premium_pct` is the auction house's buyer's premium and `tax_pct` your local sales tax,
+  both in percent. Merging a file only uses them when you haven't saved your own fees yet.
 - `status`: `choose`, `measure`, `buy`, `ordered`, `bought`, `installed` or `dropped`.
 - `source`: `buy` (you pay), `gift` (someone else is getting it) or `have` (you already own it).
 - `price` is the price of one; `paid` is what you actually paid in all, when it differs.

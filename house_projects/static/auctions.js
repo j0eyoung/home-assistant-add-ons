@@ -26,7 +26,9 @@
     const active = s.auctions.filter(a => a.status === "watching" || a.status === "bid");
     const past = s.auctions.filter(a => !(a.status === "watching" || a.status === "bid"));
     view.append(h("p", { class: "ds-muted ds-small", style: { marginBottom: "var(--ds-space-3)" } },
-      `Totals add the ${s.settings.premium_pct}% buyer's premium and ${s.settings.tax_pct}% tax. Change them in the menu.`));
+      s.settings.tax_pct
+        ? `Totals add the ${s.settings.premium_pct}% buyer's premium and ${s.settings.tax_pct}% tax. Change them in the menu.`
+        : `Totals add the ${s.settings.premium_pct}% buyer's premium but no sales tax yet: set your local rate under Auction fees in the menu.`));
     view.append(h("div", { class: "ds-actions", style: { marginBottom: "var(--ds-space-4)" } },
       h("button", { type: "button", class: "ds-btn", onclick: () => auctionSheet(null) }, icon("plus"), "Watch a lot")));
     if (!active.length) {
@@ -95,10 +97,10 @@
   function auctionSheet(a) {
     const v = a || { title: "", url: "", house: "", lot: "", closes_at: null, current_bid: null, max_bid: null, room_id: HP.route.room || null,
                      item_id: null, for_item: "", status: "watching", notes: "" };
-    const title = h("textarea", { class: "ds-textarea", rows: 2, autofocus: !a, placeholder: "e.g. Over-the-range microwave, stainless" });
+    const title = h("textarea", { class: "ds-textarea", rows: 2, autofocus: !a, placeholder: "e.g. Bookcase, 5 shelves, oak" });
     title.value = v.title;
     const url = h("input", { class: "ds-input", type: "url", inputmode: "url", value: v.url, placeholder: "https://" });
-    const house = h("input", { class: "ds-input", value: v.house, placeholder: "e.g. Roller Auctions", autocomplete: "off" });
+    const house = h("input", { class: "ds-input", value: v.house, placeholder: "e.g. Sample Auction House", autocomplete: "off" });
     const lot = h("input", { class: "ds-input", value: v.lot, autocomplete: "off" });
     const closes = h("input", { class: "ds-input", type: "datetime-local", value: v.closes_at || "" });
     const cur = HP.moneyInput(v.current_bid);
