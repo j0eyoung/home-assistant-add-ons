@@ -1,5 +1,5 @@
 """Home Assistant bridge through the Supervisor: reads states, calendars, forecasts and to-do lists, publishes the
-sensor.daily_briefing_* sensors and sends the morning phone summary.
+sensor.daily_briefing_* sensors and sends the morning and weekly phone summaries.
 
 Add-ons get SUPERVISOR_TOKEN with homeassistant_api: true, so there is nothing to set up but the phone."""
 import json
@@ -121,8 +121,9 @@ def panel_url():
     return _panel["url"]
 
 
-def send_summary(service, title, message):
-    data = {"tag": "daily-briefing", "group": "daily-briefing", "channel": "Daily briefing"}
+def send_summary(service, title, message, tag="daily-briefing"):
+    """The morning summary, or the weekly one (its own tag, so one does not replace the other on the phone)."""
+    data = {"tag": tag, "group": "daily-briefing", "channel": "Daily briefing"}
     url = panel_url()
     if url:
         data.update(clickAction=url, url=url)   # Android uses clickAction, iPhone uses url

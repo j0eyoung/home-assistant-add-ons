@@ -16,6 +16,10 @@
       <div class="title" id="date">Daily Briefing</div>
       <div class="muted" id="status">Loading…</div>
     </div>
+    <nav class="views" aria-label="Show">
+      <button type="button" data-view="today" aria-pressed="true">Today</button>
+      <button type="button" data-view="week" aria-pressed="false">Week</button>
+    </nav>
   </header>
 
   <main id="grid" class="grid" aria-live="polite"></main>
@@ -23,7 +27,8 @@
   <details class="tv">
     <summary>Show it on the TV</summary>
     <p class="muted">Create a dashboard in Home Assistant, open its Raw configuration editor and paste this, then cast it with
-      <code>cast.show_lovelace_view</code>. The add-on's Documentation tab has the full steps.</p>
+      <code>cast.show_lovelace_view</code>. It has two views: <code>briefing</code> for the day and <code>week</code> for the
+      week. The add-on's Documentation tab has the full steps.</p>
     <button type="button" id="copy">Copy dashboard</button>
     <span class="muted" id="copied" hidden>Copied</span>
   </details>

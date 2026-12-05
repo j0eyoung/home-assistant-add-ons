@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.2.0 - Weekly Briefing
+
+### 🌟 Features
+* **A weekly look.** Workouts done against the plan (and what's missed or still to do), money left of the weekly allowance with the bills due in the next 7 days, the next 7 dinners and what to use up from the pantry, and in ski season the best day of the week with the lifts open. Each part works on its own: if one add-on can't be reached it shows "Unavailable" and the rest still show.
+* **A Week view for the TV.** The ready-made dashboard has a second view, `week`, in the same big type. Paste the dashboard again to get it; the add-on's Documentation tab has a Sunday-evening automation that casts it.
+* **Today and Week on your phone.** The add-on's page has Today and Week buttons at the top.
+* **A weekly phone summary**, one line per part, on Sunday at 18:00 by default. Change the day and time, or turn it off, on the Configuration tab. Like the morning summary, it is not sent late if the add-on starts after that time.
+* New sensors: `sensor.daily_briefing_week_workouts`, `_week_money`, `_week_meals`, `_week_ski` and `_week_summary`, written only when they change.
+
+### 🔧 Improvements
+* **Weekly sections** on the Configuration tab picks what the weekly look covers. A part you leave out shows "Turned off" and its add-on isn't read for the week.
+* Nothing from work or from your calendars is in the weekly look, so the Week view is safe to cast.
+* The weekly summary has its own notification, so it doesn't replace the morning one on your phone.
+
 ## 0.1.3 - Ongoing Events, Long Calendars, No More Due Today
 
 ### 🐞 Fixes

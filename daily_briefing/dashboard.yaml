@@ -2,6 +2,7 @@
 # Each card shows one sensor.daily_briefing_* sensor published by the Daily Briefing add-on.
 # The text comes from the sensor's "lines" attribute, one line per row, so a section that is
 # unavailable shows "Unavailable" instead of a blank card.
+# Two views: "briefing" (the day) and "week" (the weekly look). Cast either one by its path.
 title: Daily Briefing
 views:
   - title: Briefing
@@ -36,3 +37,33 @@ views:
             title: Shopping
             content: >-
               {% for l in state_attr('sensor.daily_briefing_shopping', 'lines') or ['Unavailable'] %}<font size="5">{{ l | e }}</font><br>{% endfor %}
+  # The week: one card per weekly section, the headline in bold. Nothing from work or a calendar is in these sensors.
+  - title: Week
+    path: week
+    type: panel
+    cards:
+      - type: vertical-stack
+        cards:
+          - type: markdown
+            content: >-
+              {% set w = states('sensor.daily_briefing_week_summary') %}<font size="7"><b>{{ 'This week' if w in ['unknown', 'unavailable'] else 'Week of ' ~ w | e }}</b></font>
+          - type: grid
+            columns: 4
+            square: false
+            cards:
+              - type: markdown
+                title: Workouts
+                content: >-
+                  {% for l in state_attr('sensor.daily_briefing_week_workouts', 'lines') or ['Unavailable'] %}{% if loop.first %}<font size="6"><b>{{ l | e }}</b></font>{% else %}<font size="5">{{ l | e }}</font>{% endif %}<br>{% endfor %}
+              - type: markdown
+                title: Money
+                content: >-
+                  {% for l in state_attr('sensor.daily_briefing_week_money', 'lines') or ['Unavailable'] %}{% if loop.first %}<font size="6"><b>{{ l | e }}</b></font>{% else %}<font size="5">{{ l | e }}</font>{% endif %}<br>{% endfor %}
+              - type: markdown
+                title: Meals
+                content: >-
+                  {% for l in state_attr('sensor.daily_briefing_week_meals', 'lines') or ['Unavailable'] %}{% if loop.first %}<font size="6"><b>{{ l | e }}</b></font>{% else %}<font size="5">{{ l | e }}</font>{% endif %}<br>{% endfor %}
+              - type: markdown
+                title: Ski
+                content: >-
+                  {% for l in state_attr('sensor.daily_briefing_week_ski', 'lines') or ['Unavailable'] %}{% if loop.first %}<font size="6"><b>{{ l | e }}</b></font>{% else %}<font size="5">{{ l | e }}</font>{% endif %}<br>{% endfor %}

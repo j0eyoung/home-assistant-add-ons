@@ -2,8 +2,8 @@ configuration:
   notify_service:
     name: Notify service
     description: >-
-      The phone for the morning summary, for example mobile_app_pixel_9. Leave empty to use the only
-      phone with the Home Assistant companion app.
+      The phone for the morning and weekly summaries, for example mobile_app_pixel_9. Leave empty to use the
+      only phone with the Home Assistant companion app.
   morning_notification:
     name: Morning phone summary
     description: Send a short text summary of the day to your phone at the morning time.
@@ -29,3 +29,17 @@ configuration:
     description: >-
       The api_token of the Budget add-on, for the one-line money status. Leave empty to skip Money.
       Filled from the shared addon_secrets.json when blank.
+  weekly_notification:
+    name: Weekly phone summary
+    description: Send a short summary of the week to your phone on the weekly day at the weekly time.
+  weekly_day:
+    name: Weekly day
+    description: The day of the weekly phone summary (mon to sun). Sunday by default.
+  weekly_time:
+    name: Weekly time
+    description: Time (HH:MM, 24 hours) of the weekly phone summary. 18:00 by default.
+  weekly_sections:
+    name: Weekly sections
+    description: >-
+      What the weekly look covers: workouts, money, meals and ski. Leave empty for all four. A section you
+      leave out shows "Turned off" and its add-on is not read for the week.

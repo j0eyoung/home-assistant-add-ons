@@ -9,6 +9,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
 import sections
+import weekly
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -67,6 +68,13 @@ def briefing():
     return JSONResponse({**data, "version": VERSION}, headers={"Cache-Control": "no-store"})
 
 
+@app.get("/api/week")
+def week():
+    """The latest weekly look (rebuilt every 30 minutes by its own loop); built now when the loop has not run yet."""
+    data = weekly.latest() or weekly.refresh()
+    return JSONResponse({**data, "version": VERSION}, headers={"Cache-Control": "no-store"})
+
+
 @app.get("/api/dashboard.yaml")
 def dashboard():
     """The ready-made TV dashboard, to paste into a Home Assistant dashboard's raw configuration editor."""
@@ -75,3 +83,4 @@ def dashboard():
 
 
 sections.start()
+weekly.start()

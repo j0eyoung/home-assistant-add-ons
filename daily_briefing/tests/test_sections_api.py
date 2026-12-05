@@ -43,7 +43,7 @@ def test_off_sections_say_why(monkeypatch):
 def test_section_keys_match_the_dashboard():
     keys = {k for k, *_ in sections.SECTIONS}
     text = open(f"{api_dir()}/dashboard.yaml", encoding="utf-8").read()
-    assert set(re.findall(r"sensor\.daily_briefing_(\w+)", text)) == keys
+    assert {k for k in re.findall(r"sensor\.daily_briefing_(\w+)", text) if not k.startswith("week_")} == keys
 
 
 def api_dir():

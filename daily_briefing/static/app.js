@@ -3,6 +3,9 @@
   var grid = document.getElementById("grid");
   var statusEl = document.getElementById("status");
   var dateEl = document.getElementById("date");
+  var buttons = document.querySelectorAll("[data-view]");
+  // Today or Week; the address keeps it (#week), so a bookmark or a reload opens the same view
+  var view = location.hash === "#week" ? "week" : "today";
 
   function el(tag, cls, text) {
     var e = document.createElement(tag);
@@ -26,22 +29,45 @@
     return c;
   }
 
-  function render(d) {
-    dateEl.textContent = d.date;
+  function updated(d) {
     var t = new Date(d.updated);
-    statusEl.textContent = "Updated " + (isNaN(t) ? d.updated : t.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }));
+    return "Updated " + (isNaN(t) ? d.updated : t.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }));
+  }
+
+  function render(d) {
+    if (view === "week") {
+      dateEl.textContent = d.label;
+      statusEl.textContent = "This week · " + updated(d);
+    } else {
+      dateEl.textContent = d.date;
+      statusEl.textContent = updated(d);
+    }
     grid.textContent = "";
     d.sections.forEach(function (s) { grid.appendChild(card(s)); });
   }
 
+  var asked = 0;
   function load() {
-    fetch("api/briefing", { cache: "no-store" })
+    var mine = ++asked, want = view;
+    fetch(want === "week" ? "api/week" : "api/briefing", { cache: "no-store" })
       .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
-      .then(render)
-      .catch(function () { statusEl.textContent = "Cannot reach the add-on. Retrying…"; });
+      .then(function (d) { if (mine === asked) render(d); })   // a switch while this was loading wins
+      .catch(function () { if (mine === asked) statusEl.textContent = "Cannot reach the add-on. Retrying…"; });
   }
 
-  load();
+  function show(v) {
+    view = v;
+    buttons.forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.view === v)); });
+    if (history.replaceState) history.replaceState(null, "", v === "week" ? "#week" : location.pathname + location.search);
+    grid.textContent = "";
+    statusEl.textContent = "Loading…";
+    load();
+  }
+
+  buttons.forEach(function (b) {
+    b.addEventListener("click", function () { if (b.dataset.view !== view) show(b.dataset.view); });
+  });
+  show(view);
   setInterval(load, 30000);
 
   document.getElementById("copy").addEventListener("click", function () {

@@ -4,7 +4,7 @@ Run from C:\\AntiGravity\\HA Addons\\daily_briefing:   python -m pytest tests -q
 
 Nothing here touches Home Assistant, the other add-ons or the network:
   * OPTIONS_PATH is set BEFORE any backend module is imported (config.py reads it at call time, but api.py starts
-    the background loop at import, so sections.start is stubbed while api is imported).
+    the background loops at import, so sections.start and weekly.start are stubbed while api is imported).
   * Every test starts with no options file, no SUPERVISOR_TOKEN, and urllib's urlopen blocked.
   * `fake_ha` stands in for Home Assistant (ha._call) and `fake_addons` for the other add-ons (addons._get).
 Scratch files go to ~/.claude/scratchpad/daily-briefing-tests (override with BRIEFING_TEST_TMP), never the Temp folder.
@@ -34,12 +34,13 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 import sections  # noqa: E402
+import weekly    # noqa: E402
 
-_real_start = sections.start
-sections.start = lambda: None       # api.py would otherwise spawn the refresh loop
+_real_start, _real_weekly_start = sections.start, weekly.start
+sections.start = weekly.start = lambda: None    # api.py would otherwise spawn the refresh loops
 import api      # noqa: E402
 
-sections.start = _real_start
+sections.start, weekly.start = _real_start, _real_weekly_start
 
 import addons       # noqa: E402
 import config       # noqa: E402
@@ -78,6 +79,9 @@ def isolated(monkeypatch, tmp_path):
     monkeypatch.setitem(ha._panel, "url", None)
     monkeypatch.setitem(sections._sent, "on", None)
     monkeypatch.setitem(sections._latest, "data", None)
+    monkeypatch.setitem(weekly._sent, "week", None)
+    monkeypatch.setitem(weekly._latest, "data", None)
+    monkeypatch.setitem(weekly._latest, "at", 0.0)
 
 
 @pytest.fixture

@@ -17,6 +17,7 @@ HOSTS = {   # name: (hostname, port)
     "meals": (PREFIX + "meal-planner", 8502),
     "ski": (PREFIX + "ski-assistant", 8099),
     "money": (PREFIX + "budget", 8099),
+    "workout": (PREFIX + "ai-workout", 8501),    # Workout Tracker (its slug is ai_workout); used by the weekly look
 }
 SKI_MONTHS = (11, 12, 1, 2, 3, 4)
 
