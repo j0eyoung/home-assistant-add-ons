@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.1 - Whole Minimums on a Phone
+
+### 🐞 Fixes
+* **The estimated minimum payment is no longer cut off on a phone.** On the Debt tab, the Min / mo box was too narrow for an estimate like "1234 est.", so it showed only "1234 e". On a phone the APR, Min / mo and due-day boxes now fill their space under each label, and on a computer the Min / mo box is a little wider.
+
 ## 0.9.0 - Phone Alerts, Yearly Bills and Rollover
 
 ### 🌟 Features

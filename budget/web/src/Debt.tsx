@@ -163,7 +163,7 @@ export function DebtPage({ onError }: { onError: (message: string) => void }) {
                         <input type="date" defaultValue={d.promo_end ?? ''} key={`end${d.promo_end}`}
                           onBlur={(e) => (e.target.value || null) !== d.promo_end && patch(d, { promo_end: e.target.value || null, ...(e.target.value && d.promo_apr == null ? { promo_apr: 0 } : {}) })} />
                       </td>
-                      <td className="num" data-label="Min / mo">
+                      <td className="num min" data-label="Min / mo">
                         <input className="amount small" type="number" min="0" step="1" placeholder={`${min.value} est.`} defaultValue={d.min_payment ?? ''} key={`min${d.min_payment}`}
                           onBlur={(e) => (e.target.value === '' ? null : Number(e.target.value)) !== d.min_payment && patch(d, { min_payment: e.target.value })} />
                       </td>

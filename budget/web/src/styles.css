@@ -436,6 +436,8 @@ th.track, td.track { width: 100px; text-align: center; }
 /* Room for the account's due-date line under its name. */
 .debt-table td:first-child { min-width: 200px; }
 input.amount.day { width: 64px; }
+/* The estimated minimum ("1234 est.") is a placeholder, so the box must be wide enough to show it whole. */
+.debt-table td.min input.amount { width: 100px; }
 /* Construction orange for a warning in running text (a payment due soon). */
 .warn-text { color: var(--orange-ink); }
 label.autopay { display: flex; gap: 6px; margin-top: 6px; white-space: nowrap; }
@@ -558,6 +560,8 @@ table.form-table { width: auto; max-width: 100%; }
   .debt-table td:empty, .debt-table td.opt, .debt-table td.pace { display: none; }
   .debt-table td[data-label]::before { content: attr(data-label); display: block; font-size: 12px; color: var(--ink-3); }
   .debt-table th.due, .debt-table td.due, .debt-table th.plan, .debt-table td.plan { width: auto; text-align: left; }
+  /* Each box fills its labelled cell, so an estimated minimum ("1234 est.") shows in full. */
+  .debt-table td input.amount, .debt-table td.min input.amount { width: 100%; }
   .debt-table tfoot tr { border-bottom: 0; }
 
   .plan-table thead { display: none; }
