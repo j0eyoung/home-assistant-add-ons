@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.2 - Names Never Cut Off
+
+### 🔧 Improvements
+* **Full company names on the movers cards.** On the classic screens (`ui: classic`), a long company name on a Daily movers card used to end in "…". It now wraps onto the next line.
+* **The Terminal name at the top is never cut off.** In a narrow window the name next to the logo used to be clipped; it now moves under the logo instead.
+
 ## 0.6.1 - Safer Orders and Cleaner Errors
 
 ### 🌟 Features

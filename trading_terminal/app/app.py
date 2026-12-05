@@ -108,7 +108,8 @@ hr {border-color: #1e2124 !important; margin: .4rem 0 1rem !important;}
 [data-testid="stTextInputRootElement"]:has(input[aria-label="Search"]) {border-radius: 999px !important; background: #1e2124 !important;}
 [data-testid="stExpander"] details {border: none !important; border-top: 1px solid #1e2124 !important; border-radius: 0 !important;}
 
-.brand {font-weight: 800; font-size: 1.15rem; color: var(--acc); letter-spacing: -.01em; white-space: nowrap;}
+.brand {font-weight: 800; font-size: 1.15rem; color: var(--acc); letter-spacing: -.01em;
+    overflow-wrap: break-word;}  /* a narrow top column wraps "Terminal" under the mark instead of cutting it off */
 .mode {text-align: right;}
 .mode span {font-size: .72rem; font-weight: 700; padding: .25rem .6rem; border-radius: 999px; letter-spacing: .04em;}
 
@@ -150,7 +151,7 @@ div.row.compact {grid-template-columns: 1fr 72px 1fr;}
 div.card {border: 1px solid #1e2124; border-radius: .8rem; padding: .9rem 1rem; color: #fff !important;
     text-decoration: none !important; display: block;}
 div.card:hover {background: #0d0f11;}
-.card .n {color: #8c8c8c; font-size: .78rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;}
+.card .n {color: #8c8c8c; font-size: .78rem; overflow-wrap: break-word;}  /* long company names wrap, never cut off */
 .card .p {font-size: 1.15rem; font-weight: 700; margin-top: .5rem; font-variant-numeric: tabular-nums;}
 .box {border: 1px solid #1e2124; border-radius: .8rem; padding: 1.1rem 1.2rem 1rem; margin-top: .2rem;}
 .box-title {font-size: 1.05rem; font-weight: 700; margin-bottom: .6rem;}
@@ -192,7 +193,6 @@ a.idea:hover {background: #0d0f11;}
 .pred {border: 1px solid #1e2124; border-radius: .8rem; padding: 1rem 1.1rem; margin-bottom: .8rem;}
 .pred a {color: #fff !important; text-decoration: none !important; font-weight: 700;}
 .pred .bar {grid-template-columns: minmax(8rem, 1.2fr) 2fr 3.2rem;}
-.brand {overflow: hidden; text-overflow: clip;}
 
 /* Narrow windows: drop the wordmark so the search box never covers it */
 @media (max-width: 1100px) {

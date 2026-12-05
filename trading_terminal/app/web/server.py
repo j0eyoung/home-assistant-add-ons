@@ -38,7 +38,7 @@ from terminal import (alerts, backtest, cache, collector, config, data, exits, g
 from terminal import indicators as ind  # noqa: E402
 from terminal.brokers import OrderRequest, connect_all  # noqa: E402
 
-VERSION = "0.6.1"
+VERSION = "0.6.2"
 STATIC = Path(__file__).resolve().parent / "static"
 NY, LOCAL_TZ = "America/New_York", "America/Denver"
 SLOW = 1.0
