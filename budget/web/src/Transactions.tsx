@@ -375,7 +375,7 @@ export function Transactions({ month, toReview, owedCount, startMode, onError, o
       <div className="toolbar">
         <div className="segmented" role="tablist">
           <button role="tab" aria-selected={mode === 'review'} className={mode === 'review' ? 'active' : ''} onClick={() => switchMode('review')}>
-            To review{remaining ? <span className="count">{remaining}</span> : null}
+            To check{remaining ? <span className="count">{remaining}</span> : null}
           </button>
           <button role="tab" aria-selected={mode === 'all'} className={mode === 'all' ? 'active' : ''} onClick={() => switchMode('all')}>
             All in {monthLabel(month, false)}
@@ -386,13 +386,13 @@ export function Transactions({ month, toReview, owedCount, startMode, onError, o
         </div>
         {mode === 'all' && (
           <>
-            <input className="grow" placeholder="Search…" value={q} onChange={(e) => setQ(e.target.value)} />
-            <select value={category} onChange={(e) => setCategory(e.target.value)}>
+            <input className="grow search" type="search" placeholder="Search" aria-label="Search transactions" value={q} onChange={(e) => setQ(e.target.value)} />
+            <select className="grow-sm" value={category} onChange={(e) => setCategory(e.target.value)}>
               <option value="">All categories</option>
               {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
-            <span className="muted">{plural(rows.length, 'transaction')}</span>
-            <button onClick={recategorizeAll} disabled={busy}>{busy ? 'Categorizing…' : 'Re-run AI categories'}</button>
+            <span className="muted tx-count">{plural(rows.length, 'transaction')}</span>
+            <button className="mini" onClick={recategorizeAll} disabled={busy}>{busy ? 'Categorizing…' : 'Re-run AI categories'}</button>
           </>
         )}
         {/* capture opens the camera on phones; on desktop it's a normal file picker */}
