@@ -1,5 +1,18 @@
 # Ski Assistant
 
+## The Today tab
+
+Today answers the morning question on one screen:
+
+- **The next five days** along the top, with the best one marked. Tap a day to plan it.
+- **The sign:** the resort worth it that day, the fresh snow, the high and the gusts.
+- **The amber board:** when to leave and the drive, with **I'm going** (it puts the packing list on your Home Assistant to-do list). For today, live CDOT alerts on that resort's roads show on the board too.
+- **Why that resort:** the score out of 100, part by part (fresh snow 40, wind 15, temperature 10, crowds 15, drive 20, and the learning points on a skis day).
+- **On the mountain, What to bring and Getting there.**
+- **All resorts** that day, ranked. Tap one to see it in place of the best pick.
+
+**Leaving from** and **Skis day** at the top change every pick on the page. The 15-day snow for every resort and the radar are under **Forecast**.
+
 ## Dashboard card
 
 The add-on keeps `sensor.ski_best_bet` up to date every 15 minutes: the best resort and day in the next five days, with fresh snow, the high, gusts, when to leave and the drive. When a calendar is set in Settings, it only picks days you're free.
@@ -57,15 +70,15 @@ Under **More → Settings**, set **Calendar for free days** to one of your calen
 
 ## Where leave times start
 
-Leave times and drive times start from the first line of **Departure points** under **More → Settings** (name, latitude, longitude). Until you change it, that is a placeholder in downtown Denver, and the Forecast tab reminds you.
+Leave times and drive times start from the first line of **Departure points** under **More → Settings** (name, latitude, longitude). Until you change it, that is a placeholder in downtown Denver, and the Today tab reminds you.
 
 ## Resorts that aren't open
 
-A resort whose report says it isn't open for the season yet (or has closed for it), or that has no lifts running in the middle of the day, drops to the bottom of the Plan list and is never the best bet. A resort you add without a live report is always treated as open.
+A resort whose report says it isn't open for the season yet (or has closed for it), or that has no lifts running in the middle of the day, drops to the bottom of the **All resorts** list on the Today tab and is never the best bet. A resort you add without a live report is always treated as open.
 
 ## Skis days
 
-Tick **Skis day** on the Plan tab when you're skiing rather than riding. A quarter of the score then goes to learning:
+Tick **Skis day** on the Today tab when you're skiing rather than riding (it's remembered). A quarter of the score then goes to learning:
 
 - **Open greens and blues (10 points):** from today's live report. A groomed one counts fully and an ungroomed one half, and 12 or more gets all 10. Keystone's report doesn't say which runs are open, so it gets the middle value of the other resorts.
 - **How much of the mountain is green or blue (5 points).**

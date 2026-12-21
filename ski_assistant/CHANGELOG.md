@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.14.0 - Today
+
+### 🌟 Features
+* **A Today tab answers the morning question on one screen:** where to go, when to leave, the roads, what's open, what to bring, how to get there, and why that resort, with the score shown part by part. Tap a day along the top to plan it, or a resort in the ranked list to see it instead of the best pick.
+* **Four tabs: Today, Forecast, Season and More.** The radar is now a switch on the Forecast tab, and the Plan tab is part of Today. Old bookmarks to the Plan or Radar tab still land in the right place. On a phone the tabs sit at the bottom of the screen.
+
+### 🔧 Improvements
+* **The shared design system.** The add-on uses the same base styles, tab bar, confirm sheets and messages as the other add-ons, in its own guide-sign colours. Deleting a day, disconnecting Garmin, signing Claude out and rewriting Daily Snow now ask in a sheet instead of the browser's pop-up, and saves show a short message.
+* **Skis day is remembered** between visits.
+* The page always loads the scripts and styles of the version that's running.
+
 ## 0.13.0 - Real Home Assistant Entities
 
 ### 🌟 Features

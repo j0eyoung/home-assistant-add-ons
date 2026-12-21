@@ -147,3 +147,11 @@ def test_the_briefing_text_for_the_daily_briefing(client, monkeypatch):
 
 def test_the_briefing_says_so_when_theres_nothing(client, quiet_ranking):
     assert client.get("/api/briefing").text == "No ski data right now."
+
+
+def test_the_page_links_its_files_with_the_add_on_version(client):
+    import api
+    page = client.get("/").text
+    assert "__V__" not in page
+    assert f'static/ds/ds.css?v={api.VERSION}' in page and f'static/app.js?v={api.VERSION}' in page
+    assert api.VERSION != "dev"

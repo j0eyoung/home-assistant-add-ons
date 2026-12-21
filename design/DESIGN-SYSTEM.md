@@ -27,8 +27,8 @@ Why a copy and not the repo root as the build context (or a buildx named context
 version then always contains the design system it was tested with. A change to `design/` reaches an add-on only when
 that add-on is synced, bumped and released with its own changelog line, so one design tweak can't silently change
 another add-on's pages under unchanged version numbers. It also keeps every add-on buildable on its own by Home
-Assistant. The repo has nine add-ons today: eight with pages (House Projects, which uses the design system, and the
-seven under "Still to adopt" below) and IB Gateway, which has no pages.
+Assistant. The repo has nine add-ons today: eight with pages (House Projects and Ski Assistant, which use the design
+system, and the six under "Still to adopt" below) and IB Gateway, which has no pages.
 
 The `design-check` job in `build.yml` runs `sync_design.py --check` on every push. It fails only when a copy was
 edited by hand (same version as `design/`, different content) or is missing; a copy on an older version is listed as
@@ -110,7 +110,7 @@ header, tab bar, sheets, lists, forms, toasts and empty states.
 
 ### Still to adopt (not done, to keep each change reviewable)
 
-`design/adopters.json` lists one add-on today, House Projects. These seven have pages but don't use the design
+`design/adopters.json` lists House Projects and Ski Assistant. These six have pages but don't use the design
 system yet; each goes into `adopters.json` when it adopts it (step 1 above).
 
 | Add-on | Front end | Steps particular to it |
@@ -118,7 +118,6 @@ system yet; each goes into `adopters.json` when it adopts it (step 1 above).
 | Daily Briefing | `static/`, TV page | Tokens only (type scale and colours); it's a TV dashboard, so no tab bar, sheets or 44 px rules to apply. |
 | Meal Planner | `static/`, 38 KB CSS, plain scripts | Keep "Recipe card": map `--paper`→`--ds-bg`, `--card`→`--ds-surface`, `--ink`→`--ds-ink`, `--tomato`→`--ds-accent`, `--herb`→`--ds-ok`, `--serif`→`--ds-font-display`, `--r`/`--tap` to the shared radius and tap tokens. Its sheet, toast and timers move to `DS.sheet` / `DS.toast` after the 0.3.x phone checks. |
 | Workout Tracker | `static/`, 36 KB CSS | Keep the "home program" letterhead; tokens first, then its tab bar onto `DS.tabbar`. |
-| Ski Assistant | `static/`, 27 KB CSS | Keep the guide-sign look; tokens first, components later. |
 | Trading Terminal | `app/web/static/` | Desktop-first; adopt tokens and forms only. |
 | Budget | Vite + TypeScript (`web/src/styles.css`, 36 KB) | Sync to `web/src/ds/` and `import "./ds/ds.css"` in the entry so Vite bundles it; `ds.js` can be imported for its helpers or skipped in favour of the existing TS ones. |
 | Claude Chat | Vite + TypeScript (`web/src/styles.css`, 29 KB) | Same as Budget. |

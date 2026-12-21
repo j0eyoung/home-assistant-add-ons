@@ -2,11 +2,12 @@
 import datetime as dt
 import ipaddress
 import os
+import re
 from concurrent.futures import ThreadPoolExecutor
 from typing import List, Optional
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
 
@@ -34,6 +35,18 @@ import util
 
 app = FastAPI(title="Ski Assistant", docs_url=None, redoc_url=None, openapi_url=None)
 STATIC = os.path.join(os.path.dirname(__file__), "static")
+
+
+def _version():
+    """The add-on version from config.yaml, stamped into the page's file links (?v=) so an update loads fresh files."""
+    try:
+        with open(os.path.join(os.path.dirname(__file__), "config.yaml"), encoding="utf-8") as f:
+            return re.search(r'^version:\s*"?([^"\n]+)"?', f.read(), re.M).group(1)
+    except Exception:
+        return "dev"
+
+
+VERSION = _version()
 ALERT_IN = float(os.getenv("POWDER_ALERT_INCHES", "6"))
 
 # Inside Home Assistant only the ingress proxy (172.30.32.2, already logged in to HA) gets the whole app. Other
@@ -110,7 +123,7 @@ def alerts():
 
 @app.get("/api/outlook")
 def outlook(days: int = 5, skis: bool = False, departure: Optional[str] = None):
-    """The Forecast tab's best-bet card: the top resort for each of the next few days, the best of those days,
+    """The Today tab's day plates and sign: the top resort for each of the next few days, the best of those days,
     and any powder alerts."""
     o = ranking.outlook(resorts.load(), days, skis=skis, departure=departure)
     return {**o, "powder_in": ALERT_IN, "alerts": alerts()}
@@ -403,7 +416,7 @@ def add_service(s: Service):
 # Settings
 @app.get("/api/map")
 def map_config():
-    """Basemap for the Radar tab. A CARTO key (add-on option) is used by the browser to load its tiles."""
+    """Basemap for the radar and trail maps. A CARTO key (add-on option) is used by the browser to load its tiles."""
     return {"carto_key": os.getenv("CARTO_API_KEY", "")}
 
 
@@ -454,7 +467,8 @@ def claude_logout():
 
 @app.get("/")
 def index():
-    return FileResponse(os.path.join(STATIC, "index.html"))
+    with open(os.path.join(STATIC, "index.html"), encoding="utf-8") as f:
+        return HTMLResponse(f.read().replace("__V__", VERSION))
 
 
 app.mount("/static", StaticFiles(directory=STATIC), name="static")

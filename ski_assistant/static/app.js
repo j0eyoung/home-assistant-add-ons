@@ -35,62 +35,65 @@ const clock = s => { const d = new Date(s * 1000), t = d.toLocaleTimeString('en-
 const stash = (k, data) => { try { localStorage.setItem('ski_' + k, JSON.stringify({ at: Date.now(), data })); } catch (e) {} };
 const unstash = (k, maxH = 12) => { try { const v = JSON.parse(localStorage.getItem('ski_' + k)); return v && Date.now() - v.at < maxH * 3600e3 ? v.data : null; } catch (e) { return null; } };
 
-let RESORTS = [], SET = {}, FC = null, OUT = null, HERO_DATE = null;
-const TABS = { forecast: 'Forecast', plan: 'Plan', radar: 'Radar', log: 'Season', more: 'More' };
-const ICONS = {  // 24px line icons, drawn with currentColor
-  forecast: '<path d="M12 2v20M3.3 7l17.4 10M3.3 17l17.4-10M9.5 3.5 12 6l2.5-2.5M9.5 20.5 12 18l2.5 2.5"/>',
-  plan: '<circle cx="6" cy="19" r="2"/><circle cx="18" cy="5" r="2"/><path d="M8 19h7.5a3.5 3.5 0 0 0 0-7h-7a3.5 3.5 0 0 1 0-7H16"/>',
-  radar: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="M12 12l6.4-6.4"/><circle cx="12" cy="12" r="1"/>',
-  log: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M8 14h3M8 17h6"/>',
-  more: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
+let RESORTS = [], SET = {}, FC = null;
+const TABS = { today: 'Today', forecast: 'Forecast', log: 'Season', more: 'More' };
+const TAB_ICONS = {  // 24px line icons, one path each, drawn with currentColor by DS.icon
+  today: 'M3 20h18M5 20l5-9 3 4 2-3 4 8M15 5.5a1.5 1.5 0 1 0 0 .01',
+  forecast: 'M12 2v20M3.3 7l17.4 10M3.3 17l17.4-10M9.5 3.5 12 6l2.5-2.5M9.5 20.5 12 18l2.5 2.5',
+  log: 'M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM3 10h18M8 3v4M16 3v4M8 14h3M8 17h6',
+  more: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5a2 2 0 1 1 0 4 2 2 0 0 1 0-4zM9 15a2 2 0 1 1 0 4 2 2 0 0 1 0-4z',
 };
 // More holds Gear and Settings
-const LOADERS = { forecast: () => route(), plan: loadRoads, radar: loadRadar, log: () => { loadStats(); loadDays(); },
+const LOADERS = { today: () => loadToday(), forecast: () => route(), log: () => { loadStats(); loadDays(); },
   more: () => { loadGear(); loadClaude(); loadGarmin(); loadSettings(); } };
 const ARROW_R = '<svg class="ar" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16M13 5l7 7-7 7"/></svg>';
 const ARROW_L = ARROW_R.replace('M4 12h16M13 5l7 7-7 7', 'M20 12H4M11 5l-7 7 7 7');
 const SEP = '<span class="sep">·</span>';
 const ARROW = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20V4M5 11l7-7 7 7"/></svg>';
 
+let TABBAR = null, CUR_TAB = null;
 function paint(t) {
-  for (const k in TABS) {
-    $(k).classList.toggle('on', k === t);
-    const b = $('b_' + k); b.classList.toggle('on', k === t);
-    if (k === t) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
-  }
+  CUR_TAB = t;
+  for (const k in TABS) $(k).classList.toggle('on', k === t);
+  if (TABBAR) TABBAR.select(t);
 }
 function show(t) {
   paint(t);
   LOADERS[t]();
   try { localStorage.setItem('tab', t); } catch (e) {}
-  const want = t === 'forecast' ? (location.hash.startsWith('#resort/') ? location.hash : '') : '#' + t;
+  const want = t === 'today' ? '' : t === 'forecast' ? (location.hash.startsWith('#resort/') ? location.hash : FVIEW === 'radar' ? '#radar' : '#forecast') : '#' + t;
   if (location.hash !== want) history.replaceState(null, '', want || location.pathname + location.search);
 }
-$('nav').innerHTML = Object.entries(TABS).map(([k, v]) => `<button id="b_${k}" onclick="show('${k}')">` +
-  `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[k]}</svg>` +
-  `<span>${v}</span></button>`).join('');
 const rname = id => id === 'other' ? 'Other' : (RESORTS.find(r => r.id === id) || {}).name || id;
 const ropts = blank => (blank ? '<option value="">(any)</option>' : '') + RESORTS.map(r => `<option value="${r.id}">${esc(r.name)}</option>`).join('');
 
 async function init() {
-  let t = 'forecast'; try { t = localStorage.getItem('tab') || 'forecast'; } catch (e) {}
-  if (t === 'gear' || t === 'settings') t = 'more';
-  const h = location.hash.slice(1);
-  if (TABS[h]) t = h; else if (h.startsWith('resort/')) t = 'forecast';
-  if (!TABS[t]) t = 'forecast';
+  // The tab you were on last; older versions' Plan and Radar tabs now live in Today and Forecast
+  let t = 'today'; try { t = localStorage.getItem('tab') || 'today'; } catch (e) {}
+  t = { gear: 'more', settings: 'more', plan: 'today', radar: 'forecast' }[t] || t;
+  const hs = location.hash.slice(1);
+  if (TABS[hs]) t = hs; else if (hs === 'plan') t = 'today'; else if (hs === 'radar') { t = 'forecast'; FVIEW = 'radar'; }
+  else if (hs.startsWith('resort/')) t = 'forecast';
+  if (!TABS[t]) t = 'today';
+  TABBAR = DS.tabbar($('nav'), Object.entries(TABS).map(([id, label]) => ({ id, label, icon: TAB_ICONS[id] })), t, id => {
+    if (id === 'forecast' && location.hash.startsWith('#resort/')) history.replaceState(null, '', '#forecast');
+    show(id); scrollTo(0, 0);
+  });
   paint(t);
-  $('today').textContent = new Date().toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
-  const fc = unstash('forecast'), ol = unstash('outlook');
+  $('hdate').textContent = new Date().toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+  const fc = unstash('forecast');
   if (fc) { FC = fc; renderForecast(); }
-  if (ol) { OUT = ol; renderHero(); }
   RESORTS = await api('resorts');
   SET = (await api('settings')).settings;
   fillDepartures();
   homeNote();
-  for (const id of ['d', 'ld', 'gd']) $(id).value = today;
+  for (const id of ['ld', 'gd']) $(id).value = today;
   $('lr').innerHTML = ropts();
+  try { $('skis').checked = localStorage.getItem('ski_skisday') === '1'; } catch (e) {}
+  $('skis').addEventListener('change', () => { try { localStorage.setItem('ski_skisday', $('skis').checked ? '1' : '0'); } catch (e) {} TD.out = null; loadToday(); });
+  $('dep').addEventListener('change', () => { TD.out = null; loadToday(); });
   show(t);
-  loadDailySnow(false); loadForecast(); loadOutlook(); rank();
+  loadDailySnow(false); loadForecast();
   addEventListener('hashchange', route);
 }
 // Leave times start from the first departure point; the default is a placeholder in downtown Denver
@@ -98,7 +101,7 @@ function homeNote() {
   const h = (SET.departures || [])[0] || {};
   const placeholder = Math.abs(h.lat - 39.7392) < 1e-4 && Math.abs(h.lon + 104.9903) < 1e-4;
   $('homenote').hidden = !placeholder;
-  if (placeholder) $('homenote').innerHTML = `Leave times start from a placeholder in downtown Denver. <a href="#" onclick="show('more'); return false">Set your home under More</a> (Departure points).`;
+  if (placeholder) $('homenote').innerHTML = `Leave times start from a placeholder in downtown Denver. <a href="#more">Set your home under More</a> (Departure points).`;
 }
 function fillDepartures() {
   $('dep').innerHTML = SET.departures.map(d => `<option ${d.name === SET.default_departure ? 'selected' : ''}>${esc(d.name)}</option>`).join('');
@@ -119,19 +122,12 @@ function asOfLine() {
   return `Forecast from ${clock(oldest)}.` + (Date.now() / 1000 - oldest > 5400 ? ' Open-Meteo hasn’t answered since then, so this is the last good forecast.' : '');
 }
 
-/* ---------- Best bet (top of the Forecast tab) ---------- */
-async function loadOutlook() {
-  try { OUT = await api('outlook'); } catch (e) { if (!OUT) $('hero').innerHTML = `<h3>Best bet</h3><p class="mute">${esc(e.message)}</p>`; return; }
-  stash('outlook', OUT);
-  renderHero();
-}
 // Inches with a proper double prime for display figures
 const ip = v => inch(v).replace('"', '″');
 // "1 hr 40 min" for the message board
 const hrs = n => n >= 60 ? `${Math.floor(n / 60)} hr${n % 60 ? ` ${n % 60} min` : ''}` : `${n} min`;
 // Short names riders use, for the day plates
 const SHORT = { abasin: 'A-Basin', aspen_snowmass: 'Aspen', copper: 'Copper', winter_park: 'Winter Park' };
-const FLAKE = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 2v20M3.3 7l17.4 10M3.3 17l17.4-10M9.5 3.5 12 6l2.5-2.5M9.5 20.5 12 18l2.5 2.5"/></svg>';
 
 // The amber message board: when to leave and how long the drive is. Reserved for the next move.
 function vmsLeave(l, name, action = '') {
@@ -139,42 +135,6 @@ function vmsLeave(l, name, action = '') {
   return `<div class="vms"><div class="msg">Leave ${t12(l.leave_at)}<small>${sub}</small></div>${action}</div>`;
 }
 
-let HERO_SHOWN = null;
-function renderHero() {
-  const box = $('hero');
-  const days = ((OUT && OUT.days) || []).filter(x => x.date >= today);
-  if (!days.length) { box.innerHTML = '<div class="sign"><div class="sign-in"><p class="dim">No resort forecast yet. It shows here once Open-Meteo answers.</p></div></div>'; return; }
-  const best = days.find(x => x.date === OUT.best_date) || days.reduce((a, b) => (b.score > a.score ? b : a));
-  const sel = days.find(x => x.date === HERO_DATE) || best;
-  const swap = HERO_SHOWN && HERO_SHOWN !== sel.date;
-  HERO_SHOWN = sel.date;
-  const powderIn = OUT.powder_in || 6;
-  box.innerHTML = `
-    <div class="sign"><div class="sign-in">
-      <h2 class="rtab">${ARROW}${esc(sel.resort)}</h2>
-      <div class="big"><span class="n">${ip(sel.fresh_in)}</span>
-        <span class="u">fresh ${sel.date === today ? 'today' : 'by<br>' + dayName(sel.date, true)}${sel.fresh_in >= powderIn ? '<br><span class="powder">Powder day</span>' : ''}</span></div>
-      <div class="facts"><span><b>${Math.round(sel.tmax_f)}°F</b> high</span><span><b>${Math.round(sel.gust_mph)} mph</b> gusts</span>
-        ${sel.next_best ? `<span>next best <b>${esc(sel.next_best)}</b></span>` : ''}
-        ${sel.busy ? `<span>your calendar: <b>${esc(sel.busy)}</b></span>` : ''}</div>
-    </div></div>
-    ${vmsLeave(sel.leave, SHORT[sel.id] || sel.resort, `<button onclick="going('${sel.date}', '${esc(sel.id)}', false, this)">I'm going</button>`)}
-    <p class="goingmsg dim" role="status"></p>
-    <div class="plates" role="group" aria-label="Pick a day">${days.map(x => `
-      <button class="plate${x === sel ? ' on' : ''}${x.busy ? ' busy' : ''}" aria-pressed="${x === sel}" onclick="HERO_DATE='${x.date}'; renderHero()"${x.busy ? ` title="Busy: ${esc(x.busy)}"` : ''}>
-        <span class="dn">${dayName(x.date)}</span><span class="dv">${ip(x.fresh_in)}</span>
-        <span class="dr">${esc(SHORT[x.id] || x.resort)}</span>${x === best ? '<span class="best">Best</span>' : x.busy ? '<span class="best">Busy</span>' : ''}</button>`).join('')}</div>
-    <div class="hero-links"><a href="#" onclick="planDay('${sel.date}'); return false">All resorts ${sel.date === today ? 'today' : 'on ' + dayName(sel.date, true)} ${ARROW_R}</a>
-      <span>${monthDay(sel.date)}</span></div>
-    ${(OUT.alerts || []).map(x => `<div class="alert">${FLAKE}<span><b>Powder alert:</b> ${esc(x.resort)}, ${x.snow_in}″ from ${dayLabel(x.first_day)}</span></div>`).join('')}`;
-  if (swap) box.querySelector('.vms').classList.add('swap');
-}
-function planDay(date) {
-  $('d').value = date;
-  location.hash = '';
-  show('plan'); rank();
-  scrollTo(0, 0);
-}
 function reportLine(row) {
   const rep = row.reported || {}, sn = row.snotel;
   const bits = [];
@@ -228,21 +188,44 @@ async function loadDailySnow(refresh) {
   // Not connected to Claude: a quiet line under the forecast instead of an empty card at the top
   const off = r.error && /connect claude/i.test(r.error);
   box.hidden = off; $('dsoff').hidden = !off;
-  if (off) { $('dsoff').innerHTML = `Daily Snow is off. <a href="#" onclick="show('more'); return false">Connect Claude under More</a> to get it each morning.`; return; }
+  if (off) { $('dsoff').innerHTML = `Daily Snow is off. <a href="#more">Connect Claude under More</a> to get it each morning.`; return; }
   if (r.error) { box.innerHTML = `<h3>Daily Snow</h3><p class="mute">${esc(r.error)}</p>`; return; }
   const lines = r.text.split('\n'), head = lines.shift();
   box.classList.add('collapsed');
   box.innerHTML = `<div class="row spread"><h3>Daily Snow <span class="small">written ${esc(r.created)}</span></h3>
      <div class="row"><button onclick="$('dailysnow').classList.toggle('collapsed')">More / less</button>
-     <button onclick="if(confirm('Rewrite today\\'s Daily Snow? It makes one Claude call.'))loadDailySnow(true)">Rewrite</button></div></div>
+     <button onclick="rewriteDailySnow()">Rewrite</button></div></div>
     <div class="headline">${esc(head)}</div><div class="body">${esc(lines.join('\n').trim())}</div>`;
 }
 
+async function rewriteDailySnow() {
+  if (await DS.confirm({ title: 'Rewrite today’s Daily Snow?', text: 'It makes one Claude call.', ok: 'Rewrite' })) loadDailySnow(true);
+}
+
 /* ---------- Resort detail ---------- */
+let FVIEW = 'list';
 function route() {
+  const hs = location.hash.slice(1);
+  if (TABS[hs] && hs !== CUR_TAB && hs !== 'forecast') { show(hs); return; }
+  if (hs === 'radar' && FVIEW !== 'radar') FVIEW = 'radar';
   const m = location.hash.match(/^#resort\/([\w-]+)(?:\/(base|mid|summit))?/);
-  if (m) { if ($('forecast').classList.contains('on') === false) paint('forecast'); openResort(m[1], m[2] || 'mid'); }
-  else { $('fdetail').hidden = true; $('flist').hidden = false; }
+  if (m) { if (CUR_TAB !== 'forecast') paint('forecast'); openResort(m[1], m[2] || 'mid'); }
+  else {
+    $('fdetail').hidden = true; $('flist').hidden = false;
+    if ((hs === 'forecast' || hs === 'radar') && CUR_TAB !== 'forecast') paint('forecast');
+    forecastView(FVIEW, true);
+  }
+}
+// The Forecast tab shows the resorts' snow or the radar
+function forecastView(v, quiet) {
+  FVIEW = v;
+  $('fv_list').setAttribute('aria-selected', String(v === 'list'));
+  $('fv_radar').setAttribute('aria-selected', String(v === 'radar'));
+  $('fv_listbox').hidden = v !== 'list';
+  $('fv_radarbox').hidden = v !== 'radar';
+  if (v === 'radar' && CUR_TAB === 'forecast') loadRadar();
+  else if (RTIMER) { clearInterval(RTIMER); RTIMER = null; }
+  if (!quiet && CUR_TAB === 'forecast') history.replaceState(null, '', v === 'radar' ? '#radar' : '#forecast');
 }
 async function openResort(id, band) {
   $('flist').hidden = true; const box = $('fdetail'); box.hidden = false;
@@ -274,7 +257,6 @@ async function openResort(id, band) {
        <div class="facts"><span>days 6-10 <b>${total(5, 10)}</b></span><span>days 11-15 <b>${total(10, 15)}</b>, less sure</span></div>
      </div></div>
      ${vmsLeave(d.leave_today, SHORT[id] || d.resort.name, `<button onclick="going('${today}', '${esc(id)}', false, this)">I'm going</button>`)}
-     <p class="goingmsg dim" role="status"></p>
     </div>
     <div class="col-b"><div class="panel"><h3>On the mountain</h3>
      ${ledger.length ? `<dl class="ledger">${ledger.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>` : '<p class="mute">No report from the resort right now.</p>'}
@@ -662,7 +644,11 @@ function loadLeaflet() {
   });
 }
 async function loadRadar() {
-  if (MAP) { setTimeout(() => MAP.invalidateSize(), 50); return; }
+  if (MAP) {
+    setTimeout(() => MAP.invalidateSize(), 50);
+    if (!RTIMER && $('rplay').textContent === 'Pause') startRadar();
+    return;
+  }
   try { if (!window.L) await loadLeaflet(); } catch (e) { $('map').textContent = e.message; return; }
   MAP = L.map('map').setView([39.65, -106.2], 8);
   const cfg = await api('map').catch(() => ({ carto_key: '' }));
@@ -696,39 +682,6 @@ function toggleRadar() {
   else startRadar();
 }
 
-/* ---------- Plan ---------- */
-async function rank() {
-  const t = $('t'); t.innerHTML = '<tr><td>Loading…</td></tr>';
-  const q = `best-days?date=${$('d').value}&skis=${$('skis').checked}&departure=${encodeURIComponent($('dep').value)}`;
-  let rows;
-  try { rows = await api(q); } catch (e) { t.innerHTML = `<tr><td>${esc(e.message)}</td></tr>`; return; }
-  const frac = (o, n) => o != null && n != null ? `${o}/${n}` : '-';
-  const skis = $('skis').checked;
-  // Under the resort's name: open greens and blues on a skis day, and firm snow or flat light any day
-  const under = r => { const s = [skis ? learnerText(r.learner) : '', feelText(r)].filter(Boolean).join(SEP); return s ? `<br><span class="small">${s}</span>` : ''; };
-  t.innerHTML = '<tr><th>Resort</th><th class="num">Score</th><th class="num">Fresh</th><th class="num">Gust</th><th class="num">High</th><th class="num">Base</th><th class="num">Lifts</th><th class="num">Trails</th><th>Leave</th></tr>' +
-    rows.map(r => r.error ? `<tr><td>${esc(r.resort)}</td><td colspan=8>${esc(r.error)}</td></tr>` :
-      `<tr${r.not_open ? ' class="notopen"' : ''}><td>${esc(r.resort)}${r.not_open ? ' <span class="mute">not open yet</span>' : under(r)}</td><td class="num">${r.not_open ? '-' : r.score}</td><td class="num">${inch(r.fresh_in)}</td><td class="num">${Math.round(r.gust_mph)}</td><td class="num">${Math.round(r.tmax_f)}°</td>
-       <td class="num">${r.snowpack ? inch(r.snowpack.depth_in) : '-'}</td><td class="num">${frac(r.live && r.live.lifts_open, r.live && r.live.lifts_total)}</td><td class="num">${frac(r.live && r.live.trails_open, r.live && r.live.trails_total)}</td>
-       <td>${t12(r.leave.leave_at)} <span class="mute">(${hm(r.leave.drive_min)})</span></td></tr>`).join('');
-  const top = rows.find(r => !r.error && !r.not_open) || rows.find(r => !r.error);
-  $('pick').innerHTML = top ? `<div class="pickgrid">
-    <div class="sign"><div class="sign-in">
-      <h2 class="rtab">${ARROW}${esc(top.resort)}</h2>
-      <div class="big"><span class="n">${ip(top.fresh_in)}</span><span class="u">fresh ${$('d').value === today ? 'today' : 'by<br>' + dayName($('d').value, true)}</span></div>
-      <div class="facts"><span><b>${Math.round(top.tmax_f)}°F</b> high</span><span><b>${Math.round(top.gust_mph)} mph</b> gusts</span><span>score <b>${top.score}</b></span></div>
-    </div></div>
-    <div class="col-a">
-      ${vmsLeave(top.leave, SHORT[top.id] || top.resort, `<button onclick="going($('d').value, '${esc(top.id)}', $('skis').checked, this)">I'm going</button>`)}
-      <p class="goingmsg dim" role="status"></p>
-      <div class="panel">${leaveText(top.leave, true)}${trafficText(top.traffic)}
-        <p><b>Wear</b> (feels like ${top.gear.feels_like_f}°F): ${top.gear.wear.map(esc).join(', ')}</p>
-        ${top.gear.notes.length ? `<p><b>Also</b>: ${top.gear.notes.map(esc).join('; ')}</p>` : ''}
-        ${skis ? `<p><b>Learning</b>: ${top.learner ? learnerText(top.learner) + '. ' : 'Its report doesn’t say which runs are open. '}${top.beginner_pct != null ? `${top.beginner_pct}% of the mountain is green or blue.` : ''}</p>`
-          : top.beginner_pct != null ? `<p class="mute">${top.beginner_pct}% of runs are green or blue.</p>` : ''}
-        ${top.transit.length ? '<p><b>Shuttle / transit</b></p><ul>' + top.transit.map(x => `<li><a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.name)}</a>: <span class="mute">${esc(x.note)}</span></li>`).join('') + '</ul>' : ''}</div>
-    </div></div>` : '';
-}
 function alertLines(al, limit) {
   const now = al.filter(a => a.status !== 'later'), later = al.length - now.length;
   const line = a => {
@@ -750,23 +703,6 @@ function trafficText(tr) {
   else if (tr.cotrip && tr.cotrip.configured) s += `<p class="mute">No CDOT alerts on ${esc(tr.roads.join(', '))} right now.</p>`;
   return s;
 }
-async function loadRoads() {
-  const box = $('roads');
-  let t;
-  try { t = await api('traffic'); } catch (e) { box.innerHTML = `<h3>Roads right now</h3><p class="mute">${esc(e.message)}</p>`; return; }
-  const al = t.cotrip.alerts || [];
-  let h = '<h3>Roads right now</h3>';
-  if (!t.cotrip.configured) h += '<p class="mute">Add a free COtrip key (manage-api.cotrip.org) in the add-on Configuration tab for live CDOT incidents, chain laws and closures.</p>';
-  else if (t.cotrip.error && !al.length) h += `<p class="due">COtrip: ${esc(t.cotrip.error)}</p>`;
-  else h += al.length ? alertLines(al, 6) : '<p>No CDOT incidents or closures on your routes.</p>';
-  const tt = t.travel_times.filter(x => x.minutes > 0 && !/VMS/i.test(x.name));
-  if (tt.length) h += '<p class="small">' + tt.slice(0, 6).map(x => `${esc(x.name)}: ${hm(Math.round(x.minutes))}${x.usual_minutes ? ` (usually ${hm(Math.round(x.usual_minutes))})` : ''}`).join(SEP) + '</p>';
-  const w = Object.entries(t.waze).filter(([, v]) => v);
-  h += w.length ? '<p class="small">Waze now: ' + w.map(([id, v]) => `${esc(rname(id))} ${hm(v.minutes)}`).join(SEP) + '</p>'
-               : `<p class="small">${t.waze_sensors.length ? 'Waze sensors found, but none matched a resort: pick them under More.' : 'No Waze Travel Time sensors found in Home Assistant.'}</p>`;
-  box.innerHTML = h;
-}
-
 function leaveText(l, rest = false) {
   if (rest) {
     let s = l.reason === 'traffic' ? `<p>Be on I-70 by <b>${t12(l.on_i70_by)}</b>, ahead of the ${l.powder ? 'powder-day ' : ''}rush, and you're there about ${t12(l.arrive_at)}. Leave at 7:00am instead and it's about ${hm(l.if_later.drive_min)}.</p>`
@@ -784,17 +720,19 @@ function leaveText(l, rest = false) {
 async function askClaude() {
   $('ans').textContent = 'Thinking…';
   try {
-    const r = await api('ask', { method: 'POST', body: JSON.stringify({ question: $('q').value || 'Where should I go?', date: $('d').value, skis: $('skis').checked, departure: $('dep').value }) });
+    const r = await api('ask', { method: 'POST', body: JSON.stringify({ question: $('q').value || 'Where should I go?', date: TD.date || today, skis: $('skis').checked, departure: $('dep').value }) });
     $('ans').textContent = r.answer;
   } catch (e) { $('ans').textContent = e.message; }
 }
 
 /* ---------- Season log ---------- */
 async function going(date, resortId, skis = false, btn = null) {
-  const r = await api('going', { method: 'POST', body: JSON.stringify({ date, resort_id: resortId, skis }) }).catch(e => ({ note: e.message }));
-  const host = btn && (btn.closest('.vms') ? btn.closest('.vms').parentElement : btn.parentElement);
-  const msg = host && host.querySelector('.goingmsg');
-  if (msg) msg.textContent = r.note || '';
+  if (btn) btn.disabled = true;
+  try {
+    const r = await api('going', { method: 'POST', body: JSON.stringify({ date, resort_id: resortId, skis }) });
+    DS.toast(r.note || 'Saved.');
+  } catch (e) { DS.toast(e.message, { kind: 'bad' }); }
+  if (btn) btn.disabled = false;
 }
 
 async function loadStats() {
@@ -853,7 +791,7 @@ async function garminSync() {
   const r = await api('garmin/sync', { method: 'POST' }).catch(e => ({ error: e.message }));
   loadGarmin(r.error || `${r.added} new day${r.added === 1 ? '' : 's'} imported.`); loadDays();
 }
-async function garminDisconnect() { if (confirm('Disconnect Garmin from this add-on?')) { await api('garmin/disconnect', { method: 'POST' }); loadGarmin(); } }
+async function garminDisconnect() { if (await DS.confirm({ title: 'Disconnect Garmin?', text: 'Days already imported stay in your log.', ok: 'Disconnect', danger: true })) { await api('garmin/disconnect', { method: 'POST' }); loadGarmin(); } }
 
 async function addDay() {
   await api('days', { method: 'POST', body: JSON.stringify({ date: $('ld').value, resort_id: $('lr').value, equipment: $('le').value,
@@ -861,7 +799,7 @@ async function addDay() {
   $('ln').value = ''; $('lv').value = ''; loadDays();
 }
 async function flipDay(id, eq) { await api('days/' + id, { method: 'PATCH', body: JSON.stringify({ equipment: eq }) }); loadDays(); }
-async function delDay(id) { if (confirm('Delete this day?')) { await api('days/' + id, { method: 'DELETE' }); loadDays(); } }
+async function delDay(id) { if (await DS.confirm({ title: 'Delete this day?', text: 'A Garmin day stays deleted: the next sync skips it.', ok: 'Delete', danger: true })) { await api('days/' + id, { method: 'DELETE' }); loadDays(); } }
 
 /* ---------- Gear ---------- */
 async function loadGear() {
@@ -924,7 +862,7 @@ async function loadClaude() {
 async function claudeLogin() { await api('claude/login', { method: 'POST' }); loadClaude(); }
 async function claudeCode() { await api('claude/code', { method: 'POST', body: JSON.stringify({ code: $('ccode').value }) }); loadClaude(); }
 async function claudeCancel() { await api('claude/cancel', { method: 'POST' }); loadClaude(); }
-async function claudeLogout() { if (confirm('Sign Claude out of this add-on?')) { await api('claude/logout', { method: 'POST' }); loadClaude(); } }
+async function claudeLogout() { if (await DS.confirm({ title: 'Sign Claude out of this add-on?', text: 'Daily Snow and Ask Claude stop until you connect again.', ok: 'Sign out', danger: true })) { await api('claude/logout', { method: 'POST' }); loadClaude(); } }
 
 async function saveSettings() {
   const p = {}; for (const [k, , t] of FIELDS) { const v = $('s_' + k).value; p[k] = t ? +v : v.trim(); }
@@ -937,8 +875,8 @@ async function saveSettings() {
   p.weekend_outlook = $('s_outlook').checked; p.storm_alerts = $('s_storm').checked;
   const wm = {}; document.querySelectorAll('#wazemap select').forEach(el => { if (el.value) wm[el.dataset.resort] = el.value; });
   if (document.querySelector('#wazemap select')) p.waze_sensors = wm;
-  await api('settings', { method: 'PUT', body: JSON.stringify(p) }); $('setmsg').textContent = 'Saved.';
-  SET = (await api('settings')).settings; fillDepartures(); homeNote();
+  await api('settings', { method: 'PUT', body: JSON.stringify(p) }); $('setmsg').textContent = ''; DS.toast('Settings saved.');
+  SET = (await api('settings')).settings; fillDepartures(); homeNote(); TD.out = null;
 }
 
 init();
