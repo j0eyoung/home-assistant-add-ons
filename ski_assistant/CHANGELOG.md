@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.13.0 - Real Home Assistant Entities
+
+### 🌟 Features
+* **The ski sensors become real entities.** With the Mosquitto broker add-on, `sensor.ski_best_bet`, `sensor.ski_best_today` and `sensor.ski_days_this_season` are made through MQTT and grouped under a Ski Assistant device. You can rename them, put them in an area and keep their history, they're back straight away after Home Assistant restarts, and they show as unavailable while the add-on is stopped instead of an old pick. Their entity ids stay the same, so dashboard cards keep working. Without a broker they work as before.
+* **`binary_sensor.ski_powder_day`** turns on when today's top open resort has at least your powder alert depth of fresh snow, with the resort, the fresh snow and the leave time, so an automation can start your powder morning.
+
+### 🔧 Improvements
+* **Tests.** The scoring, the learner points, the busy-day calendar check, the season log, wax and tune upkeep, settings typed by hand, the checks on saved days and resorts, and which requests other add-ons may make are now covered by tests (`python -m pytest tests` in the add-on folder).
+
 ## 0.12.1 - Only Home Assistant Can Change Things
 
 ### 🔧 Improvements

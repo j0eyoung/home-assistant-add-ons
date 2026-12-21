@@ -1,5 +1,5 @@
 """Background loop (every 15 minutes): powder alerts, powder-morning wake-up, gear upkeep reminders,
-thermostat reset after leaving the mountain, and the sensor.ski_* states for dashboards and the Daily Briefing.
+thermostat reset after leaving the mountain, and the ski entities for dashboards and automations (entities.py).
 Each task is wrapped so one failing entity or feed never stops the others."""
 import datetime as dt
 import os
@@ -11,6 +11,7 @@ import accuracy
 import advisor
 import dailysnow
 import db
+import entities
 import forecast
 import ha
 import ranking
@@ -89,13 +90,23 @@ def thermostat():
     _state["at_mountain"] = here
 
 
-def sensors():
+def sensor_entities():
+    """sensor.ski_best_today, sensor.ski_best_bet, sensor.ski_days_this_season and binary_sensor.ski_powder_day
+    (on when today's top pick has at least the powder-alert depth of fresh snow)."""
+    out = []
     rows = [r for r in ranking.best_days(resorts.load()) if "error" not in r]
+    open_rows = [r for r in rows if not r.get("not_open")]
     if rows:
         top = rows[0]
-        ha.set_state("sensor.ski_best_today", top["resort"],
-                     {"friendly_name": "Ski: best today", "score": top["score"], "fresh_in": top["fresh_in"],
-                      "leave_at": top["leave"]["leave_at"], "icon": "mdi:ski"})
+        out.append(entities.entity("sensor", "best_today", "Best today", "mdi:ski", top["resort"],
+                                   {"score": top["score"], "fresh_in": top["fresh_in"],
+                                    "leave_at": top["leave"]["leave_at"]}))
+    powder = open_rows[0] if open_rows and open_rows[0]["fresh_in"] >= ALERT_IN else None
+    out.append(entities.entity("binary_sensor", "powder_day", "Powder day", "mdi:snowflake-alert", bool(powder),
+                               {"resort": powder["resort"] if powder else None,
+                                "fresh_in": powder["fresh_in"] if powder else None,
+                                "leave_at": powder["leave"]["leave_at"] if powder else None,
+                                "threshold_in": ALERT_IN}))
     # Best bet over the next five days, for the dashboard card in DOCS.md
     o = ranking.outlook(resorts.load())
     best = next((d for d in o["days"] if d["date"] == o["best_date"]), None)
@@ -103,16 +114,21 @@ def sensors():
         lv = best["leave"]
         h, m = (int(x) for x in lv["leave_at"].split(":"))
         mins = lv["drive_min"]
-        ha.set_state("sensor.ski_best_bet", best["resort"],
-                     {"friendly_name": "Ski: best bet", "icon": "mdi:ski", "date": best["date"],
-                      "day": "today" if best["date"] == util.today().isoformat() else dt.date.fromisoformat(best["date"]).strftime("%A"),
-                      "fresh_in": best["fresh_in"], "high_f": round(best["tmax_f"]), "gust_mph": round(best["gust_mph"]),
-                      "leave_at": f"{h % 12 or 12}:{m:02d} {'am' if h < 12 else 'pm'}",
-                      "drive": f"{mins // 60} hr {mins % 60} min" if mins >= 60 else f"{mins} min",
-                      "next_best": best["next_best"], "panel": ha.panel_url() or ""})
+        out.append(entities.entity("sensor", "best_bet", "Best bet", "mdi:ski", best["resort"], {
+            "date": best["date"],
+            "day": "today" if best["date"] == util.today().isoformat() else dt.date.fromisoformat(best["date"]).strftime("%A"),
+            "fresh_in": best["fresh_in"], "high_f": round(best["tmax_f"]), "gust_mph": round(best["gust_mph"]),
+            "leave_at": f"{h % 12 or 12}:{m:02d} {'am' if h < 12 else 'pm'}",
+            "drive": f"{mins // 60} hr {mins % 60} min" if mins >= 60 else f"{mins} min",
+            "next_best": best["next_best"], "panel": ha.panel_url() or ""}))
     p = season.pass_summary()
-    ha.set_state("sensor.ski_days_this_season", p["total_days"],
-                 {"friendly_name": "Ski days this season", "unit_of_measurement": "days", "icon": "mdi:snowflake"})
+    out.append(entities.entity("sensor", "days_this_season", "Days this season", "mdi:snowflake", p["total_days"],
+                               unit="days"))
+    return out
+
+
+def sensors():
+    entities.publish(sensor_entities())
 
 
 def drying_reminder(resort_name):

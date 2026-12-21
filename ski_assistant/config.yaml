@@ -1,6 +1,6 @@
 name: "Ski Assistant"
 description: "16-day snow forecasts for your resorts, Daily Snow, radar, powder alerts, best-day picks, leave times and a season log."
-version: "0.12.1"
+version: "0.13.0"
 slug: "ski_assistant"
 image: "ghcr.io/j0eyoung/{arch}-ski-assistant"
 arch:
@@ -16,6 +16,10 @@ map:
 # Home Assistant API: phone notifications, speaker announcements, lights, thermostat, shopping list, sensors.
 # No hassio_api: every add-on may read its own /addons/self/info (the slug a tapped notification opens).
 homeassistant_api: true
+# MQTT (the Mosquitto add-on), when there is one: the sensor.ski_* entities are made through MQTT discovery so they
+# have unique ids and survive Home Assistant restarts. Without it they are written as plain states.
+services:
+  - mqtt:want
 options:
   powder_alert_inches: 6
   claude_code_oauth_token: ""

@@ -23,6 +23,34 @@ content: >-
 
 Its attributes: `date`, `day`, `fresh_in`, `high_f`, `gust_mph`, `leave_at`, `drive`, `next_best`, `panel` (the link to this add-on's page). The add-on also keeps `sensor.ski_best_today` (today's top resort) and `sensor.ski_days_this_season`.
 
+## The ski entities, and MQTT
+
+The add-on keeps four entities up to date every 15 minutes:
+
+| Entity | What it holds |
+|---|---|
+| `sensor.ski_best_bet` | The best resort and day in the next five days (the card above). |
+| `sensor.ski_best_today` | Today's top resort, with `score`, `fresh_in` and `leave_at`. |
+| `sensor.ski_days_this_season` | Days on snow since September 1. |
+| `binary_sensor.ski_powder_day` | On when today's top open resort has at least the **powder alert** depth of fresh snow (the add-on's Configuration tab). Its attributes: `resort`, `fresh_in`, `leave_at`, `threshold_in`. |
+
+**With the Mosquitto broker add-on installed** (and the MQTT integration set up), they are made through MQTT discovery and grouped under a **Ski Assistant** device. Then they have unique ids, so you can rename them, put them in an area and keep their history, they come back straight away after Home Assistant restarts, and they show as unavailable while the add-on is stopped. The first time, the add-on clears the old entities so the new ones keep the same entity ids and the card above keeps working.
+
+**Without a broker** they are written straight into Home Assistant, as before: they work in cards and automations but can't be edited in the UI, and they're missing for up to 15 minutes after Home Assistant restarts.
+
+An automation can start your powder morning from `binary_sensor.ski_powder_day` turning on, for example:
+
+```yaml
+triggers:
+  - trigger: state
+    entity_id: binary_sensor.ski_powder_day
+    to: "on"
+actions:
+  - action: notify.notify
+    data:
+      message: "Powder at {{ state_attr('binary_sensor.ski_powder_day', 'resort') }}: leave {{ state_attr('binary_sensor.ski_powder_day', 'leave_at') }}."
+```
+
 ## Picking only days you're free
 
 Under **More → Settings**, set **Calendar for free days** to one of your calendars (for example `calendar.work`). A day counts as busy when a timed event overlaps 8am to 3pm; all-day events such as holidays and birthdays don't count. The best bet is always a free day, and busy days show **Busy** under their snow total.

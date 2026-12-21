@@ -5,3 +5,4 @@ __pycache__/
 HANDOFF.md
 tools/
 .cache/
+tests/
