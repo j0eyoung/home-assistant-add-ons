@@ -21,17 +21,18 @@ function PaceRule({ used, at }: { used: number; at: number | null }) {
   )
 }
 
-// The dashboard's sign: the month's total and each category with what's
-// left, set right like mileage, closest to running out first. Over-budget
-// lines turn sign yellow, untouched ones print grey, and categories with no
-// budget follow under their own rule.
-export function Sign({ month, rows, onOpenBudget }: { month: string; rows: BudgetRow[] | null; onOpenBudget: () => void }) {
+// Home's month: part "hero" is what's left this month with its pace bar;
+// part "rows" is each category with what's left, closest to running out
+// first. Over-budget lines turn red, untouched ones print grey, and
+// categories with no budget follow under their own heading.
+export function Sign({ month, rows, part, onOpenBudget }: { month: string; rows: BudgetRow[] | null; part: 'hero' | 'rows'; onOpenBudget: () => void }) {
   const [showQuiet, setShowQuiet] = useState(false)
   const progress = monthProgress(month)
   const at = progress ? progress.day / progress.days : null
   const prev = monthLabel(addMonths(month, -1), false)
 
   if (!rows) {
+    if (part === 'rows') return null
     return (
       <section className="sign" aria-busy="true">
         <h2>{monthLabel(month)}{progress && <span>Day {progress.day} of {progress.days}</span>}</h2>
@@ -61,28 +62,40 @@ export function Sign({ month, rows, onOpenBudget }: { month: string; rows: Budge
       </span>
     ) : null
 
+  if (part === 'hero') {
+    return (
+      <section className="sign" aria-label={`${monthLabel(month)} against the budget`}>
+        <h2>
+          {monthLabel(month)}
+          {progress && <span>Day {progress.day} of {progress.days}</span>}
+        </h2>
+        {total > 0 ? (
+          <>
+            <div className={`sign-total ${left < 0 ? 'over' : ''}`}>
+              <strong>{dollars(Math.abs(left))}</strong>
+              <span>{left < 0 ? 'over budget this month' : 'left to spend this month'}</span>
+            </div>
+            <PaceRule used={total ? spentIn / total : 0} at={at} />
+            <p className="sign-sub">{dollars(spentIn)} of {dollars(total)} budgeted · {dollars(spentAll)} spent in all · {dollars(prevAll)} in {prev}</p>
+          </>
+        ) : (
+          <>
+            <div className="sign-total"><strong>{dollars(spentAll)}</strong><span>spent this month</span></div>
+            <p className="empty-sign">Set monthly targets and this shows what's left in each category.</p>
+            <button onClick={onOpenBudget}>Set targets</button>
+          </>
+        )}
+      </section>
+    )
+  }
+  if (!budgeted.length && !unbudgeted.length && !quiet.length) return null
+
   return (
-    <section className="sign" aria-label={`${monthLabel(month)} against the budget`}>
-      <h2>
-        {monthLabel(month)}
-        {progress && <span>Day {progress.day} of {progress.days}</span>}
-      </h2>
-      {total > 0 ? (
-        <>
-          <div className={`sign-total ${left < 0 ? 'over' : ''}`}>
-            <strong>{dollars(Math.abs(left))}</strong>
-            <span>{left < 0 ? 'over' : 'left'} of {dollars(total)}</span>
-          </div>
-          <PaceRule used={total ? spentIn / total : 0} at={at} />
-          <p className="sign-sub">{dollars(spentAll)} spent in all · {dollars(prevAll)} in {prev}</p>
-        </>
-      ) : (
-        <>
-          <div className="sign-total"><strong>{dollars(spentAll)}</strong><span>spent</span></div>
-          <p className="empty-sign">Set monthly targets and this shows what's left in each category.</p>
-          <button onClick={onOpenBudget}>Set targets</button>
-        </>
-      )}
+    <section className="sign-cats" aria-label="Categories">
+      <div className="chart-head">
+        <h2>Categories</h2>
+        <button className="mini" onClick={onOpenBudget}>Edit budget</button>
+      </div>
 
       {budgeted.length > 0 && (
         <div className="sign-rows">
@@ -91,7 +104,7 @@ export function Sign({ month, rows, onOpenBudget }: { month: string; rows: Budge
             return (
               <div key={r.id} className={`sign-row ${over ? 'over' : ''} ${r.spent <= 0 ? 'idle' : ''}`}>
                 <div className="sign-line">
-                  <b>{over && <span className="diamond" aria-hidden="true" />}{r.name}</b>
+                  <b>{r.name}</b>
                   <strong>{over ? `${dollars(r.spent - r.available)} over` : dollars(r.available - r.spent)}</strong>
                 </div>
                 <div className="sign-meta">
