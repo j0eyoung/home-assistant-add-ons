@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { goalMonth, monthsBetween, project } from '../../shared/plan-math.ts'
 import type { Context, Goal, GoalItem, Income, MonthRow, Plan, PlanEvent, PlanState, Projection, Raise, Schedule } from '../../shared/plan-math.ts'
-import { api, dollars, money, monthLabel } from './api.ts'
+import { api, dollars, money, monthLabel, shortDate } from './api.ts'
 import type { Status } from './api.ts'
 import { Icon } from './Icon.tsx'
+import { OptionalDate } from './OptionalDate.tsx'
 import { YearlyBills } from './YearlyBills.tsx'
 
 // Shapes from server/plan.ts (planReport).
@@ -55,12 +56,13 @@ const payDayWords = (d: number) => {
   return `the ${d}${suffix}`
 }
 
-const when = (m: string | null | undefined) => (m ? monthLabel(m) : 'not in 10 yrs')
+// Past the 10-year projection: say how far, not "never".
+const when = (m: string | null | undefined) => (m ? monthLabel(m) : 'over 10 yrs')
 
 // On time / late for a goal, given the month it's reached at some spending level.
 function timing(g: GoalStatus, reached: string | null): { label: string; tone: string } {
   if (g.status === 'done') return { label: 'done', tone: 'ok' }
-  if (!reached) return { label: 'never at this spending', tone: 'bad' }
+  if (!reached) return { label: 'out of reach at this level', tone: 'bad' }
   if (!g.deadline) return { label: 'no target date', tone: '' }
   const late = monthsBetween(g.deadline, reached)
   if (late > 0) return { label: `${late} mo late`, tone: 'bad' }
@@ -72,7 +74,7 @@ function Windfalls({ report }: { report: Report }) {
     <>
       {report.windfalls.map((w) => (
         <p className="notice good" key={`${w.date}${w.kind}`}>
-          {w.kind === 'bonus' ? 'Bonus' : 'Third paycheck'} of {money(w.amount)} landed {w.date}{w.sendTo ? `. The plan sends it to: ${w.sendTo}.` : '.'}
+          {w.kind === 'bonus' ? 'Bonus' : 'Third paycheck'} of {money(w.amount)} landed {shortDate(w.date)}{w.sendTo ? `. The plan sends it to: ${w.sendTo}.` : '.'}
         </p>
       ))}
     </>
@@ -99,6 +101,9 @@ export function PlanStrip({ onError, onOpen }: { onError: OnError; onOpen: () =>
   if (!report || !report.goals.some((g) => g.deadline)) return null
   const next = report.goals.filter((g) => g.status !== 'done').slice(0, 3)
   const last = report.spending.lastMonth
+  // The saved spending leaves the month short, so no date is reached: say that
+  // once instead of an "out of reach" on every line.
+  const stuck = report.plan.spending != null && report.ceiling != null && !report.debtFree
   return (
     <section>
       <div className="chart-head">
@@ -112,10 +117,16 @@ export function PlanStrip({ onError, onOpen }: { onError: OnError; onOpen: () =>
           {last ? <span className="muted"> {monthLabel(last.month, false)}: {dollars(last.amount)}</span> : null}
         </p>
       )}
+      {stuck && (
+        <p className="caution">
+          <Icon name="warning" size={16} />
+          <span>Your plan's spending ({dollars(report.plan.spending)}/mo) is more than income covers after minimums, so balances grow. Open the plan to pick a level that works.</span>
+        </p>
+      )}
       {next.map((g) => {
         // On time / late only means something against spending the user chose;
         // otherwise show what each date needs.
-        const t = report.plan.spending != null ? timing(g, g.projected) : null
+        const t = report.plan.spending != null && !stuck ? timing(g, g.projected) : null
         return (
           <div className="account" key={g.id}>
             <div>
@@ -144,7 +155,10 @@ export function PlanPage({ status, onError }: { status: Status | null; onError: 
   }, [onError])
   useEffect(load, [load])
 
-  const s = spend ?? report?.spending.planned ?? 0
+  // A saved spending level that leaves every month short reaches no date at all;
+  // start the slider at the level that makes every date instead, and say so.
+  const stuck = Boolean(report && report.plan.spending != null && report.ceiling != null && !report.debtFree)
+  const s = spend ?? (stuck ? report!.ceiling! : report?.spending.planned ?? 0)
   const projection = useMemo(() => (report ? project(report.plan, report.model.state, report.model.ctx, s) : null), [report, s])
 
   const savePlan = async (plan: Plan) => {
@@ -220,8 +234,17 @@ export function PlanPage({ status, onError }: { status: Status | null; onError: 
       <section>
         <div className="chart-head">
           <h2>Try a spending level</h2>
-          {report.plan.spending !== s && <button onClick={() => savePlan({ ...report.plan, spending: s })}>Use {dollars(s)}/mo as my plan</button>}
+          {report.plan.spending !== s && <button className={stuck ? 'primary' : undefined} onClick={() => savePlan({ ...report.plan, spending: s })}>Use {dollars(s)}/mo as my plan</button>}
         </div>
+        {stuck && (
+          <p className="caution">
+            <Icon name="warning" size={16} />
+            <span>
+              Your saved plan spends {dollars(report.plan.spending)}/mo, more than income covers after minimum payments, so balances would grow and no date is
+              reached. The slider starts at {dollars(report.ceiling)}/mo instead, the most that makes every date.
+            </span>
+          </p>
+        )}
         <div className="slider">
           <input type="range" min={lo} max={hi} step={50} value={s} onChange={(e) => setSpend(Number(e.target.value))} aria-label="Monthly spending" />
           <strong>{dollars(s)}/mo</strong>
@@ -240,7 +263,7 @@ export function PlanPage({ status, onError }: { status: Status | null; onError: 
             : <strong className="over">{dollars(-left)} short</strong>}
         </p>
         {left < 0 && <p className="over small">At this level the month comes up short, so the gap lands on a card and balances grow instead of shrinking.</p>}
-        <p className="muted">Debt-free: <strong>{when(projection.debtFree)}</strong> at {dollars(s)}/mo.</p>
+        <p className="muted">Debt-free: <strong>{projection.debtFree ? monthLabel(projection.debtFree) : left < 0 ? 'not while months come up short' : 'over 10 yrs away'}</strong> at {dollars(s)}/mo.</p>
       </section>
 
       <section>
@@ -298,17 +321,17 @@ function GoalTable({ goals, projection, report, onTarget }: {
             const promo = report.promos.find((p) => p.id === g.accountId)
             return (
               <tr key={g.id}>
-                <td title={g.account ?? ''}>
+                <td>
                   {i + 1}. {g.name}
                   <div className="muted">
                     {g.account ?? (debt ? 'no account picked' : 'not linked to an account')}
-                    {promo ? ` · ${promo.promoApr}% until ${promo.promoEnd}` : ''}
+                    {promo ? ` · ${promo.promoApr}% until ${shortDate(promo.promoEnd)}` : ''}
                     {!debt && g.target != null ? ` · target ${dollars(g.target)}` : ''}
                   </div>
                 </td>
                 <td className="num">{money(g.now)}</td>
                 <td className="when" data-label="Target date">
-                  <input type="month" value={g.by ?? ''} onChange={(e) => onTarget(g.id, e.target.value || null)} aria-label={`Target date for ${g.name}`} />
+                  <OptionalDate type="month" value={g.by ?? null} label={`Target date for ${g.name}`} setLabel="Set a target" onCommit={(v) => onTarget(g.id, v)} />
                   {g.deadline && g.deadline !== g.by && <div className="muted">promo: by {monthLabel(g.deadline)}</div>}
                 </td>
                 <td className="when" data-label={debt ? 'Paid off' : 'Reached'}>{g.status === 'done' ? 'done' : when(reached)}</td>
@@ -347,7 +370,7 @@ function CostItems({ goal, onChange }: { goal: GoalStatus; onChange: (index: num
           <tbody>
             {goal.items.map((it, i) => (
               <tr key={`${i}${it.name}`}>
-                <td title={it.name}>{it.name}<div className="muted only-narrow">{dollars(it.low)}–{dollars(it.high)}</div></td>
+                <td>{it.name}<div className="muted only-narrow">{dollars(it.low)}–{dollars(it.high)}</div></td>
                 <td className="num opt">{dollars(it.low)}</td>
                 <td className="num opt">{dollars(it.high)}</td>
                 <td className="num">
@@ -421,14 +444,14 @@ function MonthByMonth({ rows }: { rows: MonthRow[] }) {
               {rows.map((r) => (
                 <tr key={r.month}>
                   <td>{monthLabel(r.month)}</td>
-                  <td className="num">{dollars(r.income)}</td>
+                  <td className="num" data-label="Income">{dollars(r.income)}</td>
                   <td className="num opt">{dollars(r.spending)}</td>
                   <td className="num opt">{dollars(r.minimums)}</td>
-                  <td className="num">{r.borrowed ? <span className="over">−{dollars(r.borrowed)}</span> : dollars(r.toDebt)}</td>
-                  <td className="num">{r.drawn ? <span className="over">−{dollars(r.drawn)}</span> : dollars(r.toSavings)}</td>
+                  <td className="num" data-label="Extra to debt">{r.borrowed ? <span className="over">−{dollars(r.borrowed)}</span> : dollars(r.toDebt)}</td>
+                  <td className="num" data-label="To savings">{r.drawn ? <span className="over">−{dollars(r.drawn)}</span> : dollars(r.toSavings)}</td>
                   <td className="num opt">{dollars(r.debtLeft)}</td>
                   <td className="num opt">{dollars(r.saved)}</td>
-                  <td className="notes" title={r.notes.join(', ')}>{r.notes.join(', ')}</td>
+                  <td className="notes">{r.notes.join(', ')}</td>
                 </tr>
               ))}
             </tbody>
@@ -468,6 +491,7 @@ function PlanEditor({ report, aiReady, onError, onDone }: { report: Report; aiRe
   const [text, setText] = useState('')
   const [busy, setBusy] = useState('')
   const [notice, setNotice] = useState('')
+  const [resetting, setResetting] = useState(false) // asking before Start over
   const income = plan.income
   const detected = report.detected.income
 
@@ -528,7 +552,7 @@ function PlanEditor({ report, aiReady, onError, onDone }: { report: Report; aiRe
   }
 
   const reset = async () => {
-    if (!window.confirm('Throw away this plan and start again from your accounts? Debt APRs and promo dates stay.')) return
+    setResetting(false)
     try {
       onDone(await api<Report>('plan', 'DELETE'))
     } catch (e: any) {
@@ -755,8 +779,17 @@ function PlanEditor({ report, aiReady, onError, onDone }: { report: Report; aiRe
         </section>
       )}
 
+      {resetting && (
+        <div className="panel merge-hint">
+          <span>Throw away this plan and start again from your accounts? Debt APRs and promo dates stay.</span>
+          <span className="panel-actions">
+            <button className="primary" onClick={reset}>Start over</button>
+            <button onClick={() => setResetting(false)}>Keep my plan</button>
+          </span>
+        </div>
+      )}
       <div className="toolbar">
-        <button className="link left" onClick={reset} disabled={Boolean(busy)}>Start over from my accounts</button>
+        <button className="link left" onClick={() => setResetting(true)} disabled={Boolean(busy) || resetting}>Start over from my accounts</button>
         <span className="grow" />
         {actions}
       </div>

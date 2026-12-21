@@ -43,14 +43,14 @@ export function SafeToSpend({ onError, onOpenPlan }: { onError: (m: string) => v
   return (
     <section className="service allowance">
       <h2>Safe to spend this week</h2>
-      <div className={`figure ${over ? 'over' : ''}`}>{dollars(Math.abs(left))}<span>{over ? 'over' : 'left'} of {dollars(s.weekly)}</span></div>
+      <div className={`figure ${over ? 'over' : ''}`}>{dollars(Math.abs(left))}<span>{over ? 'over' : 'left of'} this week's {dollars(s.weekly)}</span></div>
       <div className="bar"><div className={`bar-fill ${over ? 'over-fill' : ''}`} style={{ width: `${used}%` }} /></div>
       <p className="small">
         {day(s.weekStart)} – {day(s.weekEnd)} · {dollars(s.spent)} spent · {s.daysLeft} {s.daysLeft === 1 ? 'day' : 'days'} left
         {!over && s.daysLeft > 0 ? `, about ${dollars(left / s.daysLeft)} a day` : ''}
       </p>
       {s.monthly != null && (
-        <p className="small">This month <span className={s.monthSpent > s.monthly ? 'over' : ''}>{dollars(s.monthSpent)} of {dollars(s.monthly)}</span></p>
+        <p className="small">This month: <span className={s.monthSpent > s.monthly ? 'over' : ''}>{dollars(s.monthSpent)} spent</span> of {dollars(s.monthly)}</p>
       )}
       {s.weekly === 0 && <p className="over small">Regular bills ({dollars(s.fixed)}/mo) already use up the whole {dollars(s.limit)} monthly limit.</p>}
       <details>

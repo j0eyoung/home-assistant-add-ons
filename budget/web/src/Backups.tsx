@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
-import { api } from './api.ts'
+import { api, fullDate } from './api.ts'
+
+// Backup files are named by date; show it the way the rest of the app does.
+const niceDate = (d: string | null | undefined) => (d && /^\d{4}-\d{2}-\d{2}$/.test(d) ? fullDate(d) : d ?? '')
 
 type Backup = { name: string; date: string; size: number; accounts?: number; transactions?: number; lastDate?: string | null }
 
@@ -9,6 +12,8 @@ export function Backups({ onError, onDone }: { onError: (m: string) => void; onD
   const [data, setData] = useState<{ folder: string; backups: Backup[] } | null>(null)
   const [busy, setBusy] = useState('')
   const [message, setMessage] = useState('')
+  // The backup whose Restore was tapped: asks inline before replacing anything.
+  const [confirming, setConfirming] = useState('')
   const load = useCallback(() => {
     api('backups').then(setData).catch((e) => onError(e.message))
   }, [onError])
@@ -27,10 +32,10 @@ export function Backups({ onError, onDone }: { onError: (m: string) => void; onD
   }
   const backupNow = () => run('backup', async () => ((await api('backups', 'POST')).file ? 'Backed up.' : 'Nothing to back up yet: no accounts.'))
   const restore = (b: Backup) => {
-    if (!window.confirm(`Replace everything in the app with the backup from ${b.date} (${b.accounts ?? '?'} accounts, ${b.transactions ?? '?'} transactions)?\n\nWhat's here now is saved as before-restore.db first. Your SimpleFIN and Claude connections stay as they are.`)) return
+    setConfirming('')
     run(b.name, async () => {
       await api('backups/restore', 'POST', { name: b.name })
-      return `Restored the ${b.date} backup. Click Sync now (above) to pull in anything newer.`
+      return `Restored the ${niceDate(b.date)} backup. Click Sync now (above) to pull in anything newer.`
     })
   }
 
@@ -46,14 +51,30 @@ export function Backups({ onError, onDone }: { onError: (m: string) => void; onD
       </p>
       {data && !data.backups.length && <p className="muted">No backups yet.</p>}
       {data?.backups.map((b) => (
-        <div className="account" key={b.name}>
+        <div key={b.name}>
+        <div className="account">
           <div>
-            {b.date}
+            {niceDate(b.date)}
             <div className="muted">
-              {b.accounts != null ? `${b.accounts} accounts · ${b.transactions} transactions${b.lastDate ? ` through ${b.lastDate}` : ''}` : "couldn't read this file"}
+              {b.accounts != null ? `${b.accounts} accounts · ${b.transactions} transactions${b.lastDate ? ` through ${niceDate(b.lastDate)}` : ''}` : "couldn't read this file"}
             </div>
           </div>
-          <button onClick={() => restore(b)} disabled={Boolean(busy) || !b.accounts}>{busy === b.name ? 'Restoring…' : 'Restore'}</button>
+          <button onClick={() => { setConfirming(b.name); setMessage('') }} disabled={Boolean(busy) || !b.accounts || confirming === b.name}>
+            {busy === b.name ? 'Restoring…' : 'Restore'}
+          </button>
+        </div>
+        {confirming === b.name && (
+          <div className="panel merge-hint">
+            <span>
+              Replace everything in the app with the backup from {niceDate(b.date)} ({b.accounts ?? '?'} accounts, {b.transactions ?? '?'} transactions)? What's here now
+              is saved as before-restore.db first. Your SimpleFIN and Claude connections stay as they are.
+            </span>
+            <span className="panel-actions">
+              <button className="primary" onClick={() => restore(b)} disabled={Boolean(busy)}>Restore this backup</button>
+              <button onClick={() => setConfirming('')}>Cancel</button>
+            </span>
+          </div>
+        )}
         </div>
       ))}
       {message && <p className="notice good">{message}</p>}
