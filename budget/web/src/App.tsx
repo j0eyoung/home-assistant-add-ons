@@ -519,7 +519,7 @@ function AddCategory({ onAdded, onDone, onError }: PageProps & { onAdded: () => 
       const r = await api<{ moved: number; stores: string[] }>(`categories/${added.id}/sort`, 'POST')
       const names = r.stores.slice(0, 3).join(', ') + (r.stores.length > 3 ? ` and ${r.stores.length - 3} more` : '')
       setResult(r.moved
-        ? `Moved ${r.moved} ${r.moved === 1 ? 'charge' : 'charges'} into ${added.name} (${names}). Recent ones are in To review to check.`
+        ? `Moved ${r.moved} ${r.moved === 1 ? 'charge' : 'charges'} into ${added.name} (${names}). Recent ones are under Activity › To check.`
         : `Claude didn't find past charges that belong in ${added.name}.`)
     } catch (err: any) {
       onError(err.message)

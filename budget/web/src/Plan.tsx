@@ -215,15 +215,16 @@ export function PlanPage({ status, onError }: { status: Status | null; onError: 
       <section className="plan-hero">
         {report.ceiling != null ? (
           <>
-            <div className="muted">To make every payoff date, keep monthly spending under</div>
+            <div className="hero-label">Spending limit</div>
             <div className="hero-number">{dollars(report.ceiling)}<span>/mo</span></div>
+            <div className="hero-sub">the most you can spend each month and still make every payoff date</div>
           </>
         ) : hasDeadlines ? (
           <div className="hero-text">Some target dates are too soon to make at any spending level. Move them later below.</div>
         ) : (
           <div className="hero-text">Give your debts target dates below to see how much you can spend each month and still make them.</div>
         )}
-        <div className="muted">
+        <div className="muted small">
           {last ? `In ${monthLabel(last.month, false)} you spent ${dollars(last.amount)}` : ''}
           {spending.actual != null ? `${last ? '; ' : ''}the 3-month average is ${dollars(spending.actual)}` : ''}
           {last || spending.actual != null ? '. ' : ''}
@@ -323,6 +324,9 @@ function GoalTable({ goals, projection, report, onTarget }: {
               <tr key={g.id}>
                 <td>
                   {i + 1}. {g.name}
+                  {!debt && g.target != null && g.target > 0 && (
+                    <span className="bar" aria-hidden="true"><span className="bar-fill" style={{ width: `${Math.max(0, Math.min(100, (g.now / g.target) * 100))}%` }} /></span>
+                  )}
                   <div className="muted">
                     {g.account ?? (debt ? 'no account picked' : 'not linked to an account')}
                     {promo ? ` · ${promo.promoApr}% until ${shortDate(promo.promoEnd)}` : ''}

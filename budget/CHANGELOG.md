@@ -8,6 +8,8 @@
 * **Tabs at the bottom on your phone**: Home, Activity, Budget, Plan and More. Recurring, Debt, Year, Accounts and Ask are under More. On a computer every page is in a sidebar on the left.
 * **Home** starts with what's left to spend this month, then this week's safe to spend, until payday and charges to check, then each category with its bar.
 * **Budget** shows each category as a row with a bar and what's left. Tap one to set its monthly target, roll over and Show on Home. The totals are at the top; Fill empty targets and Add category are at the bottom.
+* **Activity** is lighter: days are quiet headings, each charge's category is a soft chip, and income shows in green. The first list is now called **To check**, the same as on Home.
+* **Plan** opens with your spending limit as one big number. Savings goals get a progress bar, and on time, late and out of reach show as soft colored labels.
 
 ### 🔧 Improvements
 * The app uses your device's own font, so it loads a little faster.

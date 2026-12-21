@@ -747,3 +747,58 @@ button.mini.set-date { min-height: 40px; padding: 4px 12px; border-color: var(--
 .figures.three div:nth-child(odd) { border-left: 0; padding-left: 0; }
 .figures.three div + div { border-left: 1px solid var(--rule); padding-left: 12px; }
 .add-category, .panel.add-category { margin-top: 12px; }
+
+/* Activity: one card with a list grouped by day. Day headings are quiet
+   labels; the category is a soft chip; the review cards sit as tinted
+   blocks inside the page card instead of cards in a card. */
+.transactions .toolbar input.search { flex: 1 1 200px; }
+.transactions .toolbar select.grow-sm { flex: 1 1 160px; }
+.transactions .tx-count { font-size: 14px; }
+tr.day-row th { background: var(--surface); color: var(--ink-3); font-size: 13px; padding: 18px 8px 6px; }
+.tx-table td.category select {
+  border: 0; border-radius: 20px; background-color: var(--surface-2); min-height: 32px; padding: 4px 28px 4px 12px; font-size: 14px; color: var(--ink);
+}
+.tx-table td.num { white-space: nowrap; }
+.tx-table td.num.inflow, .rc-amount.inflow { color: var(--good); }
+.tx-table button.more { border: 0; background: none; color: var(--ink-3); }
+.review-card { background: var(--surface-2); border-color: transparent; }
+.review-card .rc-cat select { background-color: var(--surface); }
+.review-card .rc-actions button.mini { background: var(--surface); border-color: var(--rule); }
+.rc-merchant { font-size: 17px; }
+.rc-amount { font-size: 17px; font-weight: 700; }
+@media (max-width: 640px) {
+  .transactions { padding: 12px; }
+  .transactions .toolbar input.search, .transactions .toolbar select.grow-sm { flex: 1 1 100%; }
+  .tx-table tr { padding: 12px 2px; }
+  .tx-table td.category { margin-top: 4px; }
+  .tx-table tr.day-row th { padding: 18px 2px 6px; }
+  .tx-table .desc button.more { padding: 0 4px; min-height: 28px; }
+}
+tr.day-row th { border-bottom: 0; }
+.tx-table tr.day-row + tr { border-top: 0; }
+
+/* Plan: the limit as the page's one hero number (left-aligned like Home's
+   month card), soft status pills and chips, the month's math in a tint. */
+.plan-hero { text-align: left; padding: 18px 20px; }
+.plan-hero .hero-label { font-size: 15px; font-weight: 600; color: var(--ink-3); }
+.plan-hero .hero-number { font-size: 40px; font-weight: 700; line-height: 1.1; margin: 4px 0 2px; }
+.plan-hero .hero-number span { font-size: 17px; font-weight: 500; }
+.plan-hero .hero-sub { color: var(--ink-3); font-size: 15px; margin-bottom: 10px; }
+.plan-hero .hero-text { font-size: 17px; font-weight: 600; line-height: 1.35; }
+.plan-hero .muted.small { font-size: 14px; }
+.status { border: 0; padding: 2px 10px; background: var(--track); color: var(--ink-2); font-weight: 600; }
+.status.ok { background: var(--sign-tint); color: var(--good); }
+.status.bad { background: var(--bad-bg); color: var(--bad); }
+.status.warn { background: var(--warn-bg); color: var(--orange-ink); }
+button.toggle { border-radius: 20px; padding: 5px 12px; background: var(--surface-2); border-color: var(--rule); }
+button.toggle.on { background: var(--sign-tint); border-color: var(--sign); color: var(--ink); }
+.math { background: var(--surface-2); border-radius: var(--radius-sm); padding: 10px 14px; margin: 4px 0 10px; }
+.slider strong { font-size: 22px; }
+.plan-table .bar { max-width: 320px; margin: 6px 0 2px; }
+.plan-table tbody tr td:first-child { font-weight: 600; }
+.plan-table tbody tr td:first-child .muted { font-weight: 400; }
+section > details > summary { font-weight: 650; font-size: 17px; list-style-position: outside; }
+@media (max-width: 640px) {
+  .plan-hero .hero-number { font-size: 36px; }
+  .plan-table .bar { max-width: none; }
+}
