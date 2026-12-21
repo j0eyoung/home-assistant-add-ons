@@ -691,8 +691,8 @@ function restOfToday(p, n) {
     <h2 class="sec"><span class="n">${p.cooldown?.cards?.length ? n + 2 : n + 1}</span>Finish</h2>
     <div class="card">
       ${slider("rpe", "Overall effort")}
-      ${slider("pf", "Symptom score 2", "Higher numbers reduce impact cardio (running) next time.")}
       ${slider("kidney", "Symptom score 1", "Above 5 makes the next workout a recovery day.")}
+      ${slider("pf", "Symptom score 2", "Higher numbers reduce impact cardio (running) next time.")}
       <label class="sub" for="notes">Notes for the coach</label>
       <textarea id="notes" data-finish="notes" placeholder="How did it feel?">${esc(state.finish.notes)}</textarea>
       <div style="height:12px"></div>

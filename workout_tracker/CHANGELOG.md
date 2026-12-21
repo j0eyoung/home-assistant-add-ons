@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.17.1 - Scores in the Same Order
+
+### 🔧 Improvements
+* **The finish form asks symptom score 1 first, then score 2**, in the same order as the morning check-in, the letterhead and the snow-day form. Before, it asked score 2 first.
+
 ## 0.17.0 - One Move at a Time
 
 ### 🌟 Features
