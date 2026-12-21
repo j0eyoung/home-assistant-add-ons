@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.10.0 - A New Look, Built for Your Phone
+
+### ✨ New
+* **A calmer design.** Rounded cards, big plain numbers and thin progress bars replace the green road-sign look. Green shows progress, red means over budget, amber means something needs a look.
+* **Dark mode.** The app follows your phone or computer's light or dark setting. To pick one yourself, go to **More › Appearance** (saved on each device).
+* **Tabs at the bottom on your phone**: Home, Activity, Budget, Plan and More. Recurring, Debt, Year, Accounts and Ask are under More. On a computer every page is in a sidebar on the left.
+* **Home** starts with what's left to spend this month, then this week's safe to spend, until payday and charges to check, then each category with its bar.
+* **Budget** shows each category as a row with a bar and what's left. Tap one to set its monthly target, roll over and Show on Home. The totals are at the top; Fill empty targets and Add category are at the bottom.
+
+### 🔧 Improvements
+* The app uses your device's own font, so it loads a little faster.
+* The bar that appears when you select several transactions, and the small messages, now sit above the bottom tabs.
+
 ## 0.9.3 - Calmer Plan, Tidier Phone Screens
 
 ### 🔧 Improvements

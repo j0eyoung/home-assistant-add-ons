@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
-import { api, dollars, fullDate, money, monthLabel, shortDate, thisMonth, daysAgoLocal } from './api.ts'
+import { api, dollars, fullDate, money, monthLabel, pref, shortDate, thisMonth, daysAgoLocal } from './api.ts'
 import type { BudgetRow, Status } from './api.ts'
 import { Backups } from './Backups.tsx'
 import { CashFlow } from './CashFlow.tsx'
@@ -8,6 +8,7 @@ import { CsvImport } from './CsvImport.tsx'
 import { DebtPage } from './Debt.tsx'
 import { HomeAssistant } from './HomeAssistant.tsx'
 import { Icon } from './Icon.tsx'
+import type { IconName } from './Icon.tsx'
 import { PlanPage, PlanStrip } from './Plan.tsx'
 import { RecurringPage } from './Recurring.tsx'
 import { SafeToSpend } from './SafeToSpend.tsx'
@@ -19,13 +20,58 @@ import { YearPage } from './Year.tsx'
 
 const TABS = ['Dashboard', 'Transactions', 'Budget', 'Recurring', 'Debt', 'Plan', 'Year', 'Accounts', 'Ask'] as const
 type Tab = (typeof TABS)[number]
+// Five sections in the bottom bar (sidebar on a computer); the rest live under More.
+const MAIN: { tab: Tab | 'More'; label: string; icon: IconName }[] = [
+  { tab: 'Dashboard', label: 'Home', icon: 'home' },
+  { tab: 'Transactions', label: 'Activity', icon: 'list' },
+  { tab: 'Budget', label: 'Budget', icon: 'chart' },
+  { tab: 'Plan', label: 'Plan', icon: 'flag' },
+  { tab: 'More', label: 'More', icon: 'more' },
+]
+const MORE: { tab: Tab; label: string; icon: IconName; note: string }[] = [
+  { tab: 'Recurring', label: 'Recurring', icon: 'repeat', note: 'Bills and subscriptions' },
+  { tab: 'Debt', label: 'Debt', icon: 'card', note: 'Rates, minimums and payoff order' },
+  { tab: 'Year', label: 'Year', icon: 'calendar', note: 'The year by category, and the CSV' },
+  { tab: 'Accounts', label: 'Accounts', icon: 'bank', note: 'Bank sync, imports, Claude, backups' },
+  { tab: 'Ask', label: 'Ask', icon: 'chat', note: 'Questions about your money' },
+]
+const TAB_LABEL: Record<Tab, string> = { Dashboard: 'Home', Transactions: 'Activity', Budget: 'Budget', Recurring: 'Recurring', Debt: 'Debt', Plan: 'Plan', Year: 'Year', Accounts: 'Accounts', Ask: 'Ask' }
+
+type Theme = 'system' | 'light' | 'dark'
+// The chosen look, kept per device. "system" follows the phone or computer.
+function useTheme(): [Theme, (t: Theme) => void] {
+  const [theme, setTheme] = useState<Theme>(() => {
+    const t = pref.get('theme', 'system')
+    return t === 'light' || t === 'dark' ? t : 'system'
+  })
+  useEffect(() => {
+    const root = document.documentElement
+    if (theme === 'system') delete root.dataset.theme
+    else root.dataset.theme = theme
+    pref.set('theme', theme)
+  }, [theme])
+  return [theme, setTheme]
+}
+
+export function Appearance({ theme, onTheme }: { theme: Theme; onTheme: (t: Theme) => void }) {
+  return (
+    <div className="segmented appearance" role="radiogroup" aria-label="Appearance">
+      {(['system', 'light', 'dark'] as Theme[]).map((t) => (
+        <button key={t} role="radio" aria-checked={theme === t} className={theme === t ? 'active' : ''} onClick={() => onTheme(t)}>
+          {t === 'light' && <Icon name="sun" size={16} />}{t === 'dark' && <Icon name="moon" size={16} />}
+          {t === 'system' ? 'System' : t === 'light' ? 'Light' : 'Dark'}
+        </button>
+      ))}
+    </div>
+  )
+}
 
 export function App() {
-  const [tab, setTab] = useState<Tab>('Dashboard')
+  const [tab, setTab] = useState<Tab | 'More'>('Dashboard')
   const [month, setMonth] = useState(thisMonth())
   const [status, setStatus] = useState<Status | null>(null)
   const [error, setError] = useState('')
-  const activeTab = useRef<HTMLButtonElement>(null)
+  const [theme, setTheme] = useTheme()
 
   const loadStatus = useCallback(() => {
     api<Status>('status').then(setStatus).catch((e) => setError(e.message))
@@ -34,89 +80,117 @@ export function App() {
   const setReviewCount = useCallback((n: number) => setStatus((s) => (s ? { ...s, toReview: n } : s)), [])
   const setOwed = useCallback((o: { total: number; count: number }) =>
     setStatus((s) => (s ? { ...s, owedToYou: { ...o, oldest: s.owedToYou?.oldest ?? null } } : s)), [])
-  // Which list the Transactions tab opens on when the dashboard sends you there.
+  // Which list Activity opens on when Home sends you there.
   const [txStart, setTxStart] = useState<TxMode | null>(null)
-  const openTab = (t: Tab, mode: TxMode | null = null) => {
+  const openTab = (t: Tab | 'More', mode: TxMode | null = null) => {
     setTxStart(mode)
     setTab(t)
+    window.scrollTo(0, 0)
   }
-  // On a phone the tabs scroll sideways; keep the current one in view. (Block
-  // body: newer browsers return a promise from scrollIntoView, which React
-  // would take for a cleanup function.)
-  useEffect(() => {
-    activeTab.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-  }, [tab])
 
   const toReview = status?.toReview ?? 0
   const issues = status?.health?.issues ?? []
-  // The full notice shows on the Dashboard and on Accounts (where most fixes
-  // are); other tabs get a small badge in the bar that leads back to it.
+  // The bottom-bar section a page belongs to: pages under More light up More.
+  const section = MORE.some((m) => m.tab === tab) ? 'More' : tab
+  const title = tab === 'More' ? 'More' : TAB_LABEL[tab]
+  // Issues show in full on Home and Accounts (where most fixes are); elsewhere
+  // a small count in the top bar leads back to Home.
   const fullIssues = tab === 'Dashboard' || tab === 'Accounts'
+  const monthPicker = tab === 'Dashboard' || tab === 'Transactions' || tab === 'Budget'
+  const navButton = (m: { tab: Tab | 'More'; label: string; icon: IconName }) => (
+    <button key={m.tab} className={section === m.tab ? 'active' : ''} aria-current={section === m.tab ? 'page' : undefined} onClick={() => openTab(m.tab)}>
+      <Icon name={m.icon} size={22} />
+      <span>{m.label}</span>
+      {m.tab === 'Transactions' && toReview > 0 && <span className="count" aria-label={`${toReview} to check`}>{toReview}</span>}
+    </button>
+  )
   return (
-    <>
-      <header className="shell-bar">
-        <div className="shell-in">
-          <h1><img className="logo" src="./icon.svg" alt="" />Budget</h1>
-          <nav aria-label="Sections">
-            {TABS.map((t) => (
-              <button key={t} ref={t === tab ? activeTab : undefined} className={t === tab ? 'active' : ''} aria-current={t === tab ? 'page' : undefined}
-                onClick={() => openTab(t)}>
-                {t}{t === 'Transactions' && toReview > 0 && <span className="count" aria-label={`${toReview} to review`}>{toReview}</span>}
-              </button>
-            ))}
-          </nav>
+    <div className="shell">
+      <aside className="side-nav" aria-label="Sections">
+        <div className="brand"><img className="logo" src="./icon.svg" alt="" />Budget</div>
+        <nav>
+          {MAIN.filter((m) => m.tab !== 'More').map(navButton)}
+          <div className="nav-group">More</div>
+          {MORE.map(navButton)}
+        </nav>
+        <div className="side-foot"><Appearance theme={theme} onTheme={setTheme} /></div>
+      </aside>
+      <div className="main-col">
+        <header className="top-bar">
+          {section === 'More' && tab !== 'More'
+            ? <button className="back" onClick={() => openTab('More')}><Icon name="chevron-left" size={20} />More</button>
+            : null}
+          <h1>{title}</h1>
           {issues.length > 0 && !fullIssues && (
             <button className="attn" onClick={() => openTab('Dashboard')}
-              aria-label={`${issues.length} ${issues.length === 1 ? 'thing needs' : 'things need'} attention: open the Dashboard`}>
+              aria-label={`${issues.length} ${issues.length === 1 ? 'thing needs' : 'things need'} attention: open Home`}>
               <Icon name="warning" size={16} />{issues.length}
             </button>
           )}
-          <input type="month" value={month} aria-label="Month" onChange={(e) => setMonth(e.target.value || thisMonth())} />
+          {monthPicker && <input type="month" value={month} aria-label="Month" onChange={(e) => setMonth(e.target.value || thisMonth())} />}
+        </header>
+        <div className="app">
+          {error && <p className="error" role="alert" onClick={() => setError('')}>{error}</p>}
+          {status && !status.connected && tab !== 'Accounts' && (
+            <p className="notice">No bank connection yet. <button className="link left" onClick={() => openTab('Accounts')}>Connect a bank in Accounts</button></p>
+          )}
+          {issues.length > 0 && fullIssues && (
+            <details className="notice warn" open={issues.length === 1}>
+              <summary><strong><Icon name="warning" size={18} />Needs attention{issues.length > 1 ? `: ${issues.length} things` : ''}</strong><span className="sum-toggle">Details</span></summary>
+              <ul>
+                {issues.map((i) => {
+                  // Issues name the tab that fixes them ("... in the Accounts tab"); offer a way there.
+                  const where = TABS.find((t) => t !== tab && i.includes(`${t} tab`))
+                  return (
+                    <li key={i}>
+                      {i}
+                      {where && <> <button className="link" onClick={() => openTab(where)}>Open {TAB_LABEL[where]}<Icon name="arrow-right" size={14} /></button></>}
+                    </li>
+                  )
+                })}
+              </ul>
+            </details>
+          )}
+          <main>
+            {tab === 'Dashboard' && (
+              <Dashboard month={month} status={status} onError={setError} onOpenPlan={() => openTab('Plan')}
+                onOpenReview={() => openTab('Transactions', 'review')} onOpenBudget={() => openTab('Budget')}
+                onOpenOwed={() => openTab('Transactions', 'owed')} />
+            )}
+            {tab === 'Transactions' && (
+              <Transactions month={month} toReview={toReview} owedCount={status?.owedToYou?.count ?? 0}
+                startMode={txStart ?? (toReview > 0 ? 'review' : 'all')} onError={setError} onReviewCount={setReviewCount}
+                onOwed={setOwed} onStatus={loadStatus} />
+            )}
+            {tab === 'Budget' && <Budget month={month} onError={setError} />}
+            {tab === 'Recurring' && <RecurringPage onError={setError} />}
+            {tab === 'Debt' && <DebtPage onError={setError} />}
+            {tab === 'Plan' && <PlanPage status={status} onError={setError} />}
+            {tab === 'Year' && <YearPage onError={setError} />}
+            {tab === 'Accounts' && <Accounts status={status} onError={setError} onStatus={loadStatus} />}
+            {tab === 'Ask' && <Ask status={status} onError={setError} />}
+            {tab === 'More' && (
+              <>
+                <section>
+                  <h2>Appearance</h2>
+                  <Appearance theme={theme} onTheme={setTheme} />
+                </section>
+                <section className="more-list">
+                  {MORE.map((m) => (
+                    <button key={m.tab} onClick={() => openTab(m.tab)}>
+                      <Icon name={m.icon} size={22} />
+                      <span><strong>{m.label}</strong><span className="muted">{m.note}</span></span>
+                      <Icon name="chevron-right" size={20} />
+                    </button>
+                  ))}
+                </section>
+              </>
+            )}
+          </main>
         </div>
-      </header>
-      <div className="app">
-      {error && <p className="error" role="alert" onClick={() => setError('')}>{error}</p>}
-      {status && !status.connected && tab !== 'Accounts' && (
-        <p className="notice">No bank connection yet. Go to Accounts and paste a SimpleFIN setup token.</p>
-      )}
-      {issues.length > 0 && fullIssues && (
-        <details className="notice warn" open={issues.length === 1}>
-          <summary><strong><Icon name="warning" size={18} />Needs attention{issues.length > 1 ? `: ${issues.length} things` : ''}</strong><span className="sum-toggle">Details</span></summary>
-          <ul>
-            {issues.map((i) => {
-              // Issues name the tab that fixes them ("... in the Accounts tab"); offer a way there.
-              const where = TABS.find((t) => t !== tab && i.includes(`${t} tab`))
-              return (
-                <li key={i}>
-                  {i}
-                  {where && <> <button className="link" onClick={() => openTab(where)}>Open {where}<Icon name="arrow-right" size={14} /></button></>}
-                </li>
-              )
-            })}
-          </ul>
-        </details>
-      )}
-      <main>
-        {tab === 'Dashboard' && (
-          <Dashboard month={month} status={status} onError={setError} onOpenPlan={() => openTab('Plan')}
-            onOpenReview={() => openTab('Transactions', 'review')} onOpenBudget={() => openTab('Budget')}
-            onOpenOwed={() => openTab('Transactions', 'owed')} />
-        )}
-        {tab === 'Transactions' && (
-          <Transactions month={month} toReview={toReview} owedCount={status?.owedToYou?.count ?? 0}
-            startMode={txStart ?? (toReview > 0 ? 'review' : 'all')} onError={setError} onReviewCount={setReviewCount}
-            onOwed={setOwed} onStatus={loadStatus} />
-        )}
-        {tab === 'Budget' && <Budget month={month} onError={setError} />}
-        {tab === 'Recurring' && <RecurringPage onError={setError} />}
-        {tab === 'Debt' && <DebtPage onError={setError} />}
-        {tab === 'Plan' && <PlanPage status={status} onError={setError} />}
-        {tab === 'Year' && <YearPage onError={setError} />}
-        {tab === 'Accounts' && <Accounts status={status} onError={setError} onStatus={loadStatus} />}
-        {tab === 'Ask' && <Ask status={status} onError={setError} />}
-      </main>
       </div>
-    </>
+      <nav className="bottom-nav" aria-label="Sections">{MAIN.map(navButton)}</nav>
+    </div>
   )
 }
 
@@ -170,8 +244,8 @@ function Dashboard({ month, status, onError, onOpenPlan, onOpenReview, onOpenBud
 
   return (
     <>
-      <div className="dash" style={side ? undefined : { gridTemplateColumns: 'minmax(0, 1fr)' }}>
-        <Sign month={month} rows={rows} onOpenBudget={onOpenBudget} />
+      <div className={`dash ${side ? '' : 'solo'}`}>
+        <Sign month={month} rows={rows} part="hero" onOpenBudget={onOpenBudget} />
         {side && (
           <div className="dash-side">
             {current && <SafeToSpend onError={onError} onOpenPlan={onOpenPlan} />}
@@ -179,17 +253,20 @@ function Dashboard({ month, status, onError, onOpenPlan, onOpenReview, onOpenBud
             {toReview > 0 && (
               <button className="service" onClick={onOpenReview}>
                 <span>
-                  <span className="svc-title">To review</span>
-                  <strong>{toReview} new</strong>
-                  <span className="svc-small">{toReview === 1 ? 'charge whose category is a guess' : 'charges whose category is a guess'}</span>
+                  <span className="svc-title">To check</span>
+                  <strong>{toReview} {toReview === 1 ? 'charge' : 'charges'}</strong>
+                  <span className="svc-small">{toReview === 1 ? 'whose category is a guess' : 'whose categories are guesses'}</span>
                 </span>
-                <span className="go">Review <Icon name="arrow-right" size={18} /></span>
+                <Icon name="chevron-right" size={22} />
               </button>
             )}
             {current && <Today status={status} onError={onError} />}
-            {current && <PlanStrip onError={onError} onOpen={onOpenPlan} />}
           </div>
         )}
+        <div className="dash-rows">
+          <Sign month={month} rows={rows} part="rows" onOpenBudget={onOpenBudget} />
+          {current && <PlanStrip onError={onError} onOpen={onOpenPlan} />}
+        </div>
       </div>
       <section>
         <h2>{monthLabel(month)} in figures</h2>
@@ -286,6 +363,7 @@ function Budget({ month, onError }: PageProps & { month: string }) {
   const [message, setMessage] = useState('')
   const [adding, setAdding] = useState(false)
   const [filling, setFilling] = useState(false) // asking before Fill empty targets
+  const [editing, setEditing] = useState<number | null>(null) // the category whose settings are open
   const load = useCallback(() => {
     api<BudgetRow[]>(`budget?month=${month}`).then(setRows).catch((e) => onError(e.message))
   }, [month, onError])
@@ -316,11 +394,63 @@ function Budget({ month, onError }: PageProps & { month: string }) {
   }
 
   const expenses = rows.filter((r) => r.kind === 'expense')
+  // Categories with a target first, by name; the rest after them.
+  const sorted = [...expenses].sort((x, y) => (x.budget > 0 ? 0 : 1) - (y.budget > 0 ? 0 : 1) || x.name.localeCompare(y.name))
   return (
     <>
     <section>
-      <div className="toolbar">
-        <span className="muted grow">Monthly targets apply to every month. Leave blank for no target. A category that rolls over carries what's left, or what was overspent, into the next month. On dashboard adds a running total for it under the month's figures.</span>
+      <BudgetTotals expenses={expenses} />
+      <p className="muted">Tap a category to set its monthly target. Targets apply to every month.</p>
+      {message && <p className="muted">{message}</p>}
+    </section>
+    <section className="cat-list" aria-label="Categories">
+      {sorted.map((r) => {
+        const over = r.budget > 0 && r.spent > r.available
+        const used = r.available > 0 ? Math.min(1, r.spent / r.available) : r.spent > 0 ? 1 : 0
+        const isOpen = editing === r.id
+        return (
+          <div key={r.id} className={`cat ${isOpen ? 'open' : ''} ${r.spent <= 0 && !r.budget ? 'idle' : ''}`}>
+            <button className="cat-head" aria-expanded={isOpen} onClick={() => setEditing(isOpen ? null : r.id)}>
+              <span className="cat-line">
+                <span className="cat-name">{r.name}</span>
+                <span className={`cat-left ${over ? 'over' : ''}`}>
+                  {r.budget ? (over ? `${dollars(r.spent - r.available)} over` : `${dollars(r.available - r.spent)} left`) : r.spent > 0 ? `${dollars(r.spent)} spent` : 'no target'}
+                </span>
+              </span>
+              {r.budget > 0 && <span className="bar" aria-hidden="true"><span className={`bar-fill ${over ? 'over-fill' : ''}`} style={{ width: `${used * 100}%` }} /></span>}
+              <span className="cat-meta">
+                {r.budget ? `${money(r.spent)} of ${dollars(r.available)}` : r.avg3 ? `about ${dollars(r.avg3)} a month lately` : 'nothing spent lately'}
+                {r.budget > 0 && r.carry !== 0 && ` · ${r.carry > 0 ? `+${dollars(r.carry)} rolled over` : `${dollars(-r.carry)} overspent before`}`}
+                {r.rollover ? ' · rolls over' : ''}
+                {r.track ? ' · on Home' : ''}
+              </span>
+            </button>
+            {isOpen && (
+              <div className="cat-edit">
+                <label className="small">Monthly target
+                  <input className="amount" type="number" min="0" step="10" defaultValue={r.budget || ''} key={r.budget} autoFocus
+                    aria-label={`Monthly target for ${r.name}`}
+                    placeholder={r.avg3 > 0 ? String(Math.ceil(r.avg3 / 10) * 10) : ''}
+                    onBlur={(e) => Number(e.target.value || 0) !== r.budget && save(r.id, e.target.value)} />
+                </label>
+                <span className="muted">3-month average {r.avg3 ? dollars(r.avg3) : '—'} · last month {r.prev ? dollars(r.prev) : '—'}</span>
+                <label className="hit check-row">
+                  <input type="checkbox" checked={Boolean(r.rollover)} onChange={(e) => rollover(r, e.target.checked)} />
+                  <span>Roll over<span className="muted block">What's left, or overspent, carries into next month</span></span>
+                </label>
+                <label className="hit check-row">
+                  <input type="checkbox" checked={Boolean(r.track)} onChange={(e) => track(r.id, e.target.checked)} />
+                  <span>Show on Home<span className="muted block">A running total under the month's figures</span></span>
+                </label>
+                <button onClick={() => setEditing(null)}>Done</button>
+              </div>
+            )}
+          </div>
+        )
+      })}
+    </section>
+    <section>
+      <div className="toolbar tight">
         <button onClick={() => { setFilling(true); setMessage('') }} disabled={filling}>Fill empty targets from 3-month average</button>
         {!adding && <button onClick={() => { setAdding(true); setMessage('') }}>Add category</button>}
       </div>
@@ -334,69 +464,25 @@ function Budget({ month, onError }: PageProps & { month: string }) {
         </div>
       )}
       {adding && <AddCategory onAdded={load} onDone={() => { setAdding(false); load() }} onError={onError} />}
-      {message && <p className="muted">{message}</p>}
-      <div className="table-wrap">
-        <table className="budget-table">
-          <thead>
-            <tr>
-              <th>Category</th><th className="num">Monthly target</th><th className="num opt">3-mo avg</th><th className="num opt">Last month</th>
-              <th className="num">Spent</th><th className="num">Remaining</th><th className="roll">Roll over</th>
-              <th className="track">On dashboard</th>
-            </tr>
-          </thead>
-          <tbody>
-            {expenses.map((r) => (
-              <tr key={r.id}>
-                <td>
-                  {r.name}
-                  <label className="hit only-narrow roll-narrow">
-                    <input type="checkbox" checked={Boolean(r.rollover)} onChange={(e) => rollover(r, e.target.checked)} />
-                    <span className="small">Roll over</span>
-                  </label>
-                </td>
-                <td className="num" data-label="Target">
-                  <input className="amount" type="number" min="0" step="10" defaultValue={r.budget || ''} key={r.budget}
-                    aria-label={`Monthly target for ${r.name}`}
-                    placeholder={r.avg3 > 0 ? String(Math.ceil(r.avg3 / 10) * 10) : ''}
-                    onBlur={(e) => Number(e.target.value || 0) !== r.budget && save(r.id, e.target.value)} />
-                </td>
-                <td className="num opt muted">{r.avg3 ? dollars(r.avg3) : '—'}</td>
-                <td className="num opt muted">{r.prev ? dollars(r.prev) : '—'}</td>
-                <td className="num" data-label="Spent">{money(r.spent)}</td>
-                <td className={`num ${r.budget && r.spent > r.available ? 'over' : ''}`} data-label="Left">
-                  {r.budget ? money(r.available - r.spent) : '—'}
-                  {r.budget > 0 && r.carry !== 0 && (
-                    <div className="muted carry">{r.carry > 0 ? `with +${dollars(r.carry)} rolled over` : `with ${dollars(-r.carry)} overspent before`}</div>
-                  )}
-                </td>
-                <td className="roll">
-                  <label className="hit">
-                    <input type="checkbox" checked={Boolean(r.rollover)} aria-label={`Roll over ${r.name}`} onChange={(e) => rollover(r, e.target.checked)} />
-                  </label>
-                </td>
-                <td className="track">
-                  <label className="hit"><input type="checkbox" checked={Boolean(r.track)} aria-label={`Show ${r.name} on the dashboard`} onChange={(e) => track(r.id, e.target.checked)} /></label>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-          <tfoot>
-            <tr>
-              <td>Total</td>
-              <td className="num" data-label="Target">{money(expenses.reduce((s, r) => s + r.budget, 0))}</td>
-              <td className="num opt">{dollars(expenses.reduce((s, r) => s + r.avg3, 0))}</td>
-              <td className="num opt">{dollars(expenses.reduce((s, r) => s + r.prev, 0))}</td>
-              <td className="num" data-label="Spent">{money(expenses.reduce((s, r) => s + r.spent, 0))}</td>
-              <td />
-              <td className="roll" />
-              <td className="track" />
-            </tr>
-          </tfoot>
-        </table>
-      </div>
     </section>
     <Rules onError={onError} />
     </>
+  )
+}
+
+// The month's targets against spending, above the category list.
+function BudgetTotals({ expenses }: { expenses: BudgetRow[] }) {
+  const budget = expenses.reduce((s, r) => s + r.budget, 0)
+  const available = expenses.filter((r) => r.budget > 0).reduce((s, r) => s + r.available, 0)
+  const spentIn = expenses.filter((r) => r.budget > 0).reduce((s, r) => s + r.spent, 0)
+  const spent = expenses.reduce((s, r) => s + r.spent, 0)
+  const over = expenses.filter((r) => r.budget > 0 && r.spent > r.available).length
+  return (
+    <dl className="figures three">
+      <div><dt>Budgeted</dt><dd>{dollars(budget)}<small>{expenses.filter((r) => r.budget > 0).length} with a target</small></dd></div>
+      <div><dt>{spentIn > available ? 'Over' : 'Left'}</dt><dd className={spentIn > available ? 'over' : ''}>{dollars(Math.abs(available - spentIn))}<small>{over ? `${over} ${over === 1 ? 'category' : 'categories'} over` : 'none over'}</small></dd></div>
+      <div><dt>Spent in all</dt><dd>{dollars(spent)}<small>with no-target ones</small></dd></div>
+    </dl>
   )
 }
 
