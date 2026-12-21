@@ -71,6 +71,7 @@ const STRATEGY_TITLES: Record<Strategy, string> = {
   plan: "Your plan's order",
   avalanche: 'Avalanche: highest rate first',
   snowball: 'Snowball: smallest balance first',
+  least: 'Least interest: best order found',
 }
 
 export function DebtPage({ onError }: { onError: (message: string) => void }) {
@@ -78,7 +79,7 @@ export function DebtPage({ onError }: { onError: (message: string) => void }) {
   const [extra, setExtra] = useState(() => pref.get('debtExtra', '200'))
   const [picked, setPicked] = useState<Strategy>(() => {
     const s = pref.get('debtStrategy', 'avalanche')
-    return s === 'snowball' || s === 'plan' ? s : 'avalanche'
+    return s === 'snowball' || s === 'plan' || s === 'least' ? s : 'avalanche'
   })
   const load = useCallback(() => {
     api<Debt[]>('debts').then(setDebts).catch((e) => onError(e.message))
@@ -100,7 +101,7 @@ export function DebtPage({ onError }: { onError: (message: string) => void }) {
     () => inPlan.filter((d) => d.plan_rank != null).sort((a, b) => a.plan_rank! - b.plan_rank!).map((d) => d.id),
     [inPlan],
   )
-  const strategies: Strategy[] = planOrder.length ? ['plan', 'avalanche', 'snowball'] : ['avalanche', 'snowball']
+  const strategies: Strategy[] = planOrder.length ? ['plan', 'least', 'avalanche', 'snowball'] : ['least', 'avalanche', 'snowball']
   const strategy = strategies.includes(picked) ? picked : 'avalanche'
   const extraNum = Math.max(0, Number(extra) || 0)
   const start = thisMonth()
@@ -207,7 +208,7 @@ export function DebtPage({ onError }: { onError: (message: string) => void }) {
           {promoMisses.map((d) => (
             <p className="notice warn" key={d.id}>
               <Icon name="warning" size={16} /> {d.org_name || d.name}: the {d.promo_apr ?? 0}% promo ends {d.promo_end}, but this order pays it off {dateIn(chosen.payoff[d.id] ?? null)}.
-              {strategy === 'avalanche' ? ' Avalanche saves a 0% balance for last; put it earlier in your plan.' : ''}
+              {strategy === 'avalanche' ? ' Avalanche saves a 0% balance for last; Least interest weighs when the promo ends.' : ''}
             </p>
           ))}
           <div className="cards">

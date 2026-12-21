@@ -12,7 +12,7 @@ export type DebtState = {
   min: number
 }
 
-export type Strategy = 'avalanche' | 'snowball' | 'plan'
+export type Strategy = 'avalanche' | 'snowball' | 'plan' | 'least'
 
 export function addMonths(month: string, n: number): string {
   const [y, m] = month.split('-').map(Number)
@@ -81,10 +81,40 @@ export function priority(debts: DebtState[], month: string, strategy: Strategy, 
 
 export type Payoff = { months: number | null; interest: number; payoff: Record<string, number> }
 
+// Every ordering of a list (n! of them).
+function permutations<T>(xs: T[]): T[][] {
+  if (xs.length <= 1) return [xs]
+  return xs.flatMap((x, i) => permutations([...xs.slice(0, i), ...xs.slice(i + 1)]).map((rest) => [x, ...rest]))
+}
+
+// Avalanche ranks by this month's rate, so a 0% promo balance waits behind a
+// low-rate loan and can be left to hit its full rate. Which order really costs
+// least depends on when the promo ends, so Least interest tries avalanche,
+// snowball and, with up to 6 debts, every fixed order (720 runs), and keeps
+// the one that's paid off at all, then with the least interest (to the
+// dollar), then soonest.
+const LEAST_MAX_DEBTS = 6
+function leastInterest(debts: DebtState[], extra: number, startMonth: string): Payoff {
+  const score = (r: Payoff) => [r.months == null ? 1 : 0, Math.round(r.interest), r.months ?? 0]
+  const better = (a: Payoff, b: Payoff) => {
+    const sa = score(a)
+    const sb = score(b)
+    const i = sa.findIndex((v, k) => v !== sb[k])
+    return i >= 0 && sa[i] < sb[i]
+  }
+  const runs = [simulatePayoff(debts, extra, 'avalanche', startMonth), simulatePayoff(debts, extra, 'snowball', startMonth)]
+  const open = debts.filter((d) => d.balance > 0)
+  if (open.length <= LEAST_MAX_DEBTS) {
+    for (const order of permutations(open.map((d) => d.id))) runs.push(simulatePayoff(debts, extra, 'plan', startMonth, order))
+  }
+  return runs.reduce((best, r) => (better(r, best) ? r : best))
+}
+
 // Debt tab: a fixed monthly budget (every minimum plus extra) starting next
 // month. A paid-off debt's minimum stays in the budget and rolls to the next.
 // payoff maps debt id to months from now.
 export function simulatePayoff(debts: DebtState[], extra: number, strategy: Strategy, startMonth: string, planOrder: string[] = []): Payoff {
+  if (strategy === 'least') return leastInterest(debts, extra, startMonth)
   const ds = debts.map((d) => ({ ...d }))
   const budget = ds.reduce((s, d) => s + d.min, 0) + extra
   const payoff: Record<string, number> = {}

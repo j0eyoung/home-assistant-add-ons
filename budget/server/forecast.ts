@@ -3,7 +3,7 @@ import { db, meta } from './db.ts'
 import { cardsDue } from './debts.ts'
 import { loadPlan } from './plan.ts'
 import { today } from './queries.ts'
-import { CADENCES, detectRecurring, normalize } from './recurring.ts'
+import { CADENCES, detectRecurring, nextBillDate, normalize } from './recurring.ts'
 import { yearlyForecast } from './yearly.ts'
 
 // "Until payday": where the checking account's balance goes between today and
@@ -122,7 +122,8 @@ export function forecast(): Forecast | null {
     if (at < dayNum(now) - LATE_DAYS) continue
     // A loan payment the bills also list as a due date is counted once, as the due date.
     if (r.category === 'Debt Payments' && cards.some((c) => Math.abs(dayNum(c.date) - at) <= 5 && Math.abs(c.amount - amount) <= c.amount * 0.15)) continue
-    for (; at <= dayNum(until); at = Math.round(at + step)) {
+    // Bills on set days of the month come on those days; others every `step` days.
+    for (; at <= dayNum(until); at = r.days ? dayNum(nextBillDate(r.days, fromDayNum(at))) : Math.round(at + step)) {
       items.push({ date: fromDayNum(Math.max(at, dayNum(now))), label: r.merchant, amount, kind: 'bill' })
     }
   }
