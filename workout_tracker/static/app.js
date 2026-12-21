@@ -84,6 +84,8 @@ const state = {
   coachBusy: false,   // this device is waiting for a reply
   coachRemoteBusy: false,   // another device is waiting for one
   mind: null, mindFilter: "all", mindQ: "",
+  todayView: store.get("today-view", "focus"),   // "focus": one move at a time; "all": the whole sheet
+  focusName: null, drawnCurrent: null,
   week: null, weekOffset: 0, coachDraft: "", secondOpen: false, ck: null, ckEdit: false, snowOpen: false, snow: null,
   garmin: null, garminMsg: "", ha: null,
   cardioGarmin: [],   // today's watch activities ticked to log as today's cardio
@@ -288,7 +290,8 @@ function strengthCard(ex, idx) {
   // the box shows today's dose: an easy week's one set fewer matches the set boxes below it
   if (sets.length && /^\d+ ×/.test(dose.box)) dose.box = dose.box.replace(/^\d+/, String(sets.length));
   const thumb = ex.images?.[0];
-  const next = sets.findIndex((s) => !s.done);
+  // only the move you're on gets the highlighted next set (one "next" on screen)
+  const next = ex.name === highlightName() ? sets.findIndex((s) => !s.done) : -1;
   return `<div class="card" data-card="${esc(key)}">
     <div class="ex-head${thumb ? " has-thumb" : ""}">
       <span class="idx">${esc(idx || "")}</span>
@@ -306,7 +309,7 @@ function strengthCard(ex, idx) {
     ${ex.progress ? toggleButton(`p:${ex.name}`, "Progress") + (state.open.has(`p:${ex.name}`) ? `<div class="chart prog-inline">${state.prog[ex.name]
       ? progressBody(state.prog[ex.name]) : `<div class="spinner">Loading…</div>`}</div>` : "") : ""}
     ${ex.hold ? `<p class="small muted" style="margin:6px 0">Tap a hold to start its ${esc(ex.hold_secs || 30)} s timer. It ticks itself off and starts your rest.</p>` : ""}
-    <div class="sets">${ex.hold ? holdRow(ex, sets) : sets.map((s, i) => setRow(ex.name, s, i, i === next)).join("")}</div>
+    <div class="sets">${ex.hold ? holdRow(ex, sets, next) : sets.map((s, i) => setRow(ex.name, s, i, i === next)).join("")}</div>
     <div class="row-actions">${sameLast ? `<button type="button" class="btn small" data-act="same-last" data-name="${esc(ex.name)}">${I.again}Same as last time</button>` : ""}
       <button type="button" class="btn small" data-act="add-set" data-name="${esc(ex.name)}">${I.plus}${ex.hold ? "Add hold" : "Add set"}</button>
       ${ex.hold && sets.length > 1 ? `<button type="button" class="btn link small" data-act="remove-set" data-name="${esc(ex.name)}" data-i="${sets.length - 1}">Remove last</button>` : ""}
@@ -316,10 +319,9 @@ function strengthCard(ex, idx) {
 }
 
 // Timed holds drawn to length (a 45 s hold is longer than a 20 s one), with the rest after each as a thin line
-function holdRow(ex, sets) {
+function holdRow(ex, sets, next) {
   const len = (secs) => `${Math.max(28, Math.min(100, Math.round((secs / 120) * 100)))}%`;
   const hold = Number(ex.hold_secs) || 30, rest = Number(ex.rest_secs) || 45;
-  const next = sets.findIndex((s) => !s.done);
   return `<div class="holds">${sets.map((s, i) => `<button type="button" class="holdbtn${s.done ? " on" : i === next ? " next" : ""}" style="--len:${len(hold)}"
     data-act="done" data-name="${esc(ex.name)}" data-i="${i}" aria-pressed="${s.done}" aria-label="Hold ${i + 1}, ${hold} seconds${s.done ? ", done" : ""}">
     <span>${i + 1}</span><span>${fmtSecs(hold)}</span></button>
@@ -516,20 +518,113 @@ function snowCard(p) {
       <button type="button" class="btn link small" data-act="snow-toggle">Cancel</button></div></div>`;
 }
 
-function renderToday() {
+// --- Focus mode: Today one move at a time --------------------------------------------------------------------------
+// The overview (daily routine and water as one-line boxes), a strip with one segment per move, the one move you're on,
+// then Previous / Next move. The last step is cardio, cool-down and Finish. "Show the whole list" gives the full sheet.
+
+// Session 1's strength moves in order: the plan's, then any added by hand
+function mainNames(p) {
+  return p.strength.filter((e) => !(p.session2 || []).includes(e.name)).map((e) => e.name).concat(state.extras);
+}
+
+// The move you're on: the first with a set still to do (the second session's once the first's are all done)
+function currentName() {
   const p = state.plan;
-  if (!p) {
-    $view.innerHTML = `<div class="spinner">Loading today's plan…</div>`;
-    return;
+  if (!p) return null;
+  return [...mainNames(p), ...(p.session2 || [])].find((n) => (state.sets[n] || []).some((s) => !s.done)) ?? null;
+}
+
+const FINISH_STEP = "__finish";
+const focusOn = () => state.todayView !== "all";
+
+// Focus steps: every move, then the finish step
+function focusSteps(p) {
+  return [...mainNames(p), FINISH_STEP];
+}
+
+// The step on screen. It only moves when you tap Next, Previous or the strip, never under you mid-rest.
+function focusedStep(p) {
+  const steps = focusSteps(p);
+  if (!steps.includes(state.focusName)) {
+    const cur = currentName();
+    state.focusName = cur && steps.includes(cur) ? cur : FINISH_STEP;
   }
-  const cardio = p.cardio;
-  const cardioText = (cardio.text || "").replace(/^\d+ min:\s*/, "");
-  const main = p.strength.filter((e) => !(p.session2 || []).includes(e.name));
-  if (p.done?.["1"]) return renderTodayDone(p);
-  $view.innerHTML = `
-    ${checkinCard(p)}
-    ${waterCard(p)}
-    ${p.garmin?.level ? `<div class="card season"><strong>${p.garmin.level === "recovery" ? "Garmin says: recovery day" : "Garmin says: go a bit lighter today"}</strong>
+  return state.focusName;
+}
+
+// The one exercise whose next set (or hold) is highlighted: the Highlighter Rule allows one "next" on screen
+function highlightName() {
+  if (focusOn() && state.plan && !state.plan.done?.["1"]) return focusedStep(state.plan);
+  return currentName();
+}
+
+const setsDone = (name) => (state.sets[name] || []).length > 0 && state.sets[name].every((s) => s.done);
+
+// The overview line: the daily routine and water as small boxes that open in place, and the switch to the full list
+function glance(p) {
+  const w = p.water;
+  const daily = p.warmup.length;
+  const ticked = p.warmup.filter((e) => state.checks[e.name]).length;
+  const box = (key, label, done) => `<button type="button" class="glance-box${done ? " full" : ""}" data-act="toggle" data-key="${key}"
+    aria-expanded="${state.open.has(key)}">${done ? I.check : ""}${label}${state.open.has(key) ? I.up : I.down}</button>`;
+  return `<div class="glance" data-card="glance">
+    ${daily ? box("o:daily", `Daily <b>${ticked}</b>&thinsp;/&thinsp;${daily}`, ticked === daily) : ""}
+    ${w ? box("o:water", `Water <b>${esc(w.total)}</b>&thinsp;/&thinsp;${esc(w.goal)} oz`, w.total >= w.goal) : ""}
+    <button type="button" class="btn link small glance-all" data-act="today-view" data-v="all">Show the whole list</button>
+  </div>`;
+}
+
+function updateGlance() {
+  const el = $view.querySelector('[data-card="glance"]');
+  if (el && state.plan) el.outerHTML = glance(state.plan);
+}
+
+// One segment per move, drawn blue when its sets are all done, yellow for the move on screen
+function focusStrip(p, step) {
+  const steps = focusSteps(p);
+  return `<div class="focus-strip" role="group" aria-label="Today's moves">${steps.map((n, i) => {
+    const fin = n === FINISH_STEP;
+    const cls = n === step ? " on" : !fin && setsDone(n) ? " done" : "";
+    const label = fin ? "Cardio and finish" : `Move ${i + 1}: ${n}${setsDone(n) ? ", done" : ""}`;
+    return `<button type="button" class="seg${cls}${fin ? " fin" : ""}" data-act="focus-go" data-v="${esc(n)}"
+      aria-label="${esc(label)}" aria-current="${n === step ? "step" : "false"}"></button>`;
+  }).join("")}</div>`;
+}
+
+function focusToday(p) {
+  const steps = focusSteps(p);
+  const step = focusedStep(p);
+  const i = steps.indexOf(step);
+  const moves = steps.length - 1;
+  const prev = i > 0 ? `<button type="button" class="btn" data-act="focus-go" data-v="${esc(steps[i - 1])}">Previous</button>` : "";
+  let body;
+  if (step === FINISH_STEP) {
+    const left = mainNames(p).filter((n) => !setsDone(n)).length;
+    body = `<div class="focus-pos">Cardio and finish${left ? ` <span class="muted">· ${plural(left, "move")} not finished</span>` : ""}</div>
+      <div class="focus-nav">${prev}</div>
+      ${restOfToday(p, 3)}`;
+  } else {
+    const ex = exerciseFor(step);
+    const last = i === moves - 1;
+    const doneHere = setsDone(step);
+    body = `<div class="focus-pos">Move ${i + 1} of ${moves}</div>
+      <div class="sheet focus-card">${strengthCard(ex, `2.${i + 1}`)}</div>
+      <div class="focus-nav">${prev}
+        <button type="button" class="btn${doneHere ? " primary" : ""}" data-act="focus-go" data-v="${esc(steps[i + 1])}">${last ? "Cardio and finish" : "Next move"}${I.next}</button></div>
+      ${(p.paused || []).length ? `<div class="sheet">${p.paused.map((x, j) => pausedRow(x, `2.${moves + j + 1}`)).join("")}</div>` : ""}
+      <div class="row-actions"><button type="button" class="btn small" data-act="add-exercise">${I.plus}Add another exercise</button>
+        <button type="button" class="btn small" data-act="pt-add-go">${I.plus}Add one from my PT</button></div>`;
+  }
+  return `${glance(p)}
+    ${state.open.has("o:daily") ? `<div class="sheet glance-open">${p.warmup.map((e) => warmupCard(e)).join("")}</div>` : ""}
+    ${state.open.has("o:water") ? waterCard(p) : ""}
+    ${focusStrip(p, step)}
+    ${body}`;
+}
+
+// The cards that only show some days (watch says go lighter, snow day, at the PT, readings or ski check due)
+function todayNotices(p) {
+  return `${p.garmin?.level ? `<div class="card season"><strong>${p.garmin.level === "recovery" ? "Garmin says: recovery day" : "Garmin says: go a bit lighter today"}</strong>
       <div class="sub">${esc(p.garmin.reasons.join(", "))}. ${p.garmin.level === "recovery"
         ? "Today is gentle recovery work."
         : "One fewer exercise, a quarter less cardio, and no load increases."} You can turn this off in Settings.</div></div>` : ""}
@@ -538,7 +633,27 @@ function renderToday() {
     ${atPtCard(p)}
     ${bioDueCard(p)}
     ${skiDueCard(p)}
-    ${p.coach_changes ?`<div class="small muted">Today's plan has added sessions or coach changes. <button type="button" class="btn link small" data-act="reset-plan">Undo them</button></div>` : ""}
+    ${p.coach_changes ?`<div class="small muted">Today's plan has added sessions or coach changes. <button type="button" class="btn link small" data-act="reset-plan">Undo them</button></div>` : ""}`;
+}
+
+function renderToday() {
+  const p = state.plan;
+  if (!p) {
+    $view.innerHTML = `<div class="spinner">Loading today's plan…</div>`;
+    return;
+  }
+  if (p.done?.["1"]) return renderTodayDone(p);
+  state.drawnCurrent = currentName();
+  if (focusOn()) {
+    $view.innerHTML = `${checkinCard(p)}${todayNotices(p)}${focusToday(p)}`;
+    return;
+  }
+  const main = p.strength.filter((e) => !(p.session2 || []).includes(e.name));
+  $view.innerHTML = `
+    ${checkinCard(p)}
+    <div class="row-actions" style="margin:0 0 6px"><button type="button" class="btn link small" data-act="today-view" data-v="focus">One move at a time</button></div>
+    ${waterCard(p)}
+    ${todayNotices(p)}
     <h2 class="sec"><span class="n">1</span>Daily non-negotiables<span class="meta" id="meta-warmup">${warmupCount(p)}</span></h2>
     <div class="sheet">${p.warmup.map((e) => warmupCard(e)).join("")}</div>
 
@@ -550,8 +665,15 @@ function renderToday() {
     </div>
     <div class="row-actions"><button type="button" class="btn small" data-act="add-exercise">${I.plus}Add another exercise</button>
       <button type="button" class="btn small" data-act="pt-add-go">${I.plus}Add one from my PT</button></div>
+    ${restOfToday(p, 3)}`;
+}
 
-    <h2 class="sec"><span class="n">3</span>Cardio</h2>
+// Cardio, the optional cool-down, Finish and the second session: the end of the list, and focus mode's last step
+function restOfToday(p, n) {
+  const cardio = p.cardio;
+  const cardioText = (cardio.text || "").replace(/^\d+ min:\s*/, "");
+  return `
+    <h2 class="sec"><span class="n">${n}</span>Cardio</h2>
     <div class="card">
       <div class="minutes">${esc(cardio.minutes ?? "")} <small>min</small></div>
       ${cardio.minutes ? minutesRule(cardio.minutes, cardio.type !== "recovery") : ""}
@@ -561,12 +683,12 @@ function renderToday() {
       ${pelotonRides(p)}
     </div>
 
-    ${p.cooldown?.cards?.length ? `<h2 class="sec"><span class="n">4</span>${esc(p.cooldown.title || "Cool-down")}<span class="meta">optional</span></h2>
+    ${p.cooldown?.cards?.length ? `<h2 class="sec"><span class="n">${n + 1}</span>${esc(p.cooldown.title || "Cool-down")}<span class="meta">optional</span></h2>
     <p class="small muted" style="margin-top:0">${esc(p.cooldown.note)}</p>
     <div class="row-actions" style="margin:0 0 10px"><button type="button" class="btn small" data-act="guided-cooldown" data-v="45">${I.play}Play guided cool-down</button></div>
     ${p.cooldown.cards.map(mindCard).join("")}` : ""}
 
-    <h2 class="sec"><span class="n">${p.cooldown?.cards?.length ? "5" : "4"}</span>Finish</h2>
+    <h2 class="sec"><span class="n">${p.cooldown?.cards?.length ? n + 2 : n + 1}</span>Finish</h2>
     <div class="card">
       ${slider("rpe", "Overall effort")}
       ${slider("pf", "Symptom score 2", "Higher numbers reduce impact cardio (running) next time.")}
@@ -671,12 +793,15 @@ function secondSessionSection(p) {
 function rerenderCard(key) {
   const el = $view.querySelector(`[data-card="${CSS.escape(key)}"]`);
   if (!el) return render();
+  // the highlight moves to another exercise, or focus mode's strip and Next button follow the sets: redraw the page
+  if (key.startsWith("s:") && state.tab === "today" && (focusOn() || currentName() !== state.drawnCurrent)) return render();
   const name = key.slice(2);
   const idx = el.querySelector(".idx")?.textContent || "";   // keep the row's number (2.3) as it was drawn
   el.outerHTML = key.startsWith("w:")
     ? warmupCard(state.plan.warmup.find((e) => e.name === name))
     : strengthCard(exerciseFor(name), idx);
   sectionCounts();
+  updateGlance();
 }
 
 // "4 of 5" beside the section headings, kept current as you tick things off
@@ -2412,6 +2537,17 @@ function renderLibrary() {
 // --- Events -----------------------------------------------------------------------------------
 
 const actions = {
+  "focus-go"(el) {
+    state.focusName = el.dataset.v;
+    render();
+    document.querySelector(".focus-strip")?.scrollIntoView({ block: "start", behavior: "smooth" });
+  },
+  "today-view"(el) {
+    state.todayView = el.dataset.v === "all" ? "all" : "focus";
+    store.set("today-view", state.todayView);
+    state.focusName = null;   // back to the move you're on
+    render();
+  },
   toggle(el) {
     const key = el.dataset.key;
     state.open.has(key) ? state.open.delete(key) : state.open.add(key);
@@ -2565,7 +2701,7 @@ const actions = {
       state.plan.water = { goal: w.goal, total: w.total, pct: w.pct };
       state.waterHist = null;
       const card = $view.querySelector('[data-card="water"]');
-      if (card) card.outerHTML = waterCard(state.plan); else render();
+      if (card) { card.outerHTML = waterCard(state.plan); updateGlance(); } else render();
       if (w.total >= w.goal && w.total - Number(el.dataset.v) < w.goal) toast("Water goal reached");
     } catch { toast("Couldn't add it"); el.disabled = false; }
   },
@@ -2575,6 +2711,7 @@ const actions = {
       state.plan.water = { goal: w.goal, total: w.total, pct: w.pct };
       const card = $view.querySelector('[data-card="water"]');
       if (card) card.outerHTML = waterCard(state.plan);
+      updateGlance();
     } catch { toast("Couldn't undo"); }
   },
   async "water-save"() {

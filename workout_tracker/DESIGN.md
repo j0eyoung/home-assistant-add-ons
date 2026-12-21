@@ -180,7 +180,7 @@ A restrained sheet palette: warm off-white paper, cool ink, teal for the shell, 
 ### Named Rules
 **The Pen Rule.** Blue means a person wrote it. Weights, reps, ticks, finished holds, the user's chat lines. Never use blue for chrome, links or decoration.
 
-**The Highlighter Rule.** Yellow marks exactly one thing: what is next or today. At most one next set, one next hold, one today row on screen. It never fills a button, a banner or a decorative shape.
+**The Highlighter Rule.** Yellow marks exactly one thing: what is next or today. At most one next set, one next hold, one today row on screen. On Today the next set belongs to the move you are on (the one on screen in focus mode, the first unfinished one in the full list). It never fills a button, a banner or a decorative shape.
 
 **The Teal Shell Rule.** Teal owns the shell (letterhead, tab bar) and the primary action. The page between them stays paper and ink.
 
@@ -233,6 +233,9 @@ One ruled line each: a 30px drawn tick box, the name and dose, a boxed timer but
 
 ### Strength Rows
 Index number in teal, a 56px photo thumbnail, the exercise name (800), a **dose box** (1.5px ink outline, 3px corners, 0.86rem 700, for example "2 × 10–12") showing today's set count, and the remainder of the dose as a note. "Last time" values sit in blue with the next suggestion in bold blue beneath. The set boxes below are the signature: each set is a done-box, set number, weight input and reps input, all with 1.5px ink outlines and 1.12rem 800 blue numerals; the next set's inputs fill highlighter yellow with dark text; finished sets fade their borders to Pencil Line. Bodyweight and band moves drop the weight box. Row actions (Same as last time, Add set) are 44px outlined buttons, with Swap and Bothered me as quiet text links.
+
+### Focus Mode (Today)
+Today opens one move at a time. Above it, the daily routine and water sit as 44px outlined overview boxes ("Daily 3 / 5", with the count in blue) that open in place, and a quiet "Show the whole list" link switches to the full sheet. A strip of segments (6px drawn bars, 3px corners) counts the moves: Pencil Line when to do, blue when every set is done, yellow for the one on screen, with a shorter last segment for cardio and finish. Under the "Move 2 of 6" label in teal, the move is the ordinary strength row, then Previous and Next move share a row; Next move becomes the primary button only once the move's sets are all ticked. The view stays on its move until you tap, so it never moves under you mid-rest.
 
 ### Holds Drawn to Length
 Timed holds are 44px buttons whose width is the hold time as a share of 120 s (min 28%, 88px floor); between holds a 3px Pencil Line bar, drawn to the rest's length, stands for the rest. A finished hold fills blue with a white tick; the next hold fills yellow. The same idea is the rule that follows.
