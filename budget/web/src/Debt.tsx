@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { estimateMinimum, promoDeadline, simulatePayoff } from '../../shared/payoff.ts'
 import type { DebtState, Payoff, Strategy } from '../../shared/payoff.ts'
-import { addMonths, api, dollars, money, monthLabel, pref, shortDate, thisMonth, todayLocal } from './api.ts'
+import { addMonths, api, dollars, fullDate, money, monthLabel, pref, shortDate, thisMonth, todayLocal } from './api.ts'
 import { Icon } from './Icon.tsx'
+import { OptionalDate } from './OptionalDate.tsx'
 
 type Debt = {
   id: string
@@ -136,8 +137,8 @@ export function DebtPage({ onError }: { onError: (message: string) => void }) {
               <thead>
                 <tr>
                   <th>Account</th><th className="num">Owed</th><th className="num">APR %</th>
-                  <th className="num opt" title="Promotional rate, e.g. 0% on a balance transfer">Promo %</th><th className="promo opt">Promo ends</th>
-                  <th className="num">Min / mo</th><th className="due" title="Day of the month the payment is due">Due day</th>
+                  <th className="num opt">Promo %</th><th className="promo opt">Promo ends</th>
+                  <th className="num">Min / mo</th><th className="due">Due day</th>
                   <th className="pace">Current pace</th><th className="plan">In plan</th>
                 </tr>
               </thead>
@@ -147,7 +148,7 @@ export function DebtPage({ onError }: { onError: (message: string) => void }) {
                   const due = dueLine(d)
                   return (
                     <tr key={d.id}>
-                      <td title={d.org_name ?? ''}>
+                      <td>
                         {d.name}<div className="muted">{d.org_name}</div>
                         {due && <div className={`small ${due.tone || 'muted'}`}>{due.text}</div>}
                       </td>
@@ -161,8 +162,8 @@ export function DebtPage({ onError }: { onError: (message: string) => void }) {
                           onBlur={(e) => (e.target.value === '' ? null : Number(e.target.value)) !== d.promo_apr && patch(d, { promo_apr: e.target.value })} />
                       </td>
                       <td className="promo opt">
-                        <input type="date" defaultValue={d.promo_end ?? ''} key={`end${d.promo_end}`}
-                          onBlur={(e) => (e.target.value || null) !== d.promo_end && patch(d, { promo_end: e.target.value || null, ...(e.target.value && d.promo_apr == null ? { promo_apr: 0 } : {}) })} />
+                        <OptionalDate type="date" value={d.promo_end} label={`Promo end date for ${d.name}`} setLabel="Add"
+                          onCommit={(v) => patch(d, { promo_end: v, ...(v && d.promo_apr == null ? { promo_apr: 0 } : {}) })} />
                       </td>
                       <td className="num min" data-label="Min / mo">
                         <input className="amount small" type="number" min="0" step="1" placeholder={`${min.value} est.`} defaultValue={d.min_payment ?? ''} key={`min${d.min_payment}`}
@@ -207,7 +208,7 @@ export function DebtPage({ onError }: { onError: (message: string) => void }) {
           {missingApr && <p className="notice">Some debts have no APR yet; they count as 0% interest, so dates are optimistic.</p>}
           {promoMisses.map((d) => (
             <p className="notice warn" key={d.id}>
-              <Icon name="warning" size={16} /> {d.org_name || d.name}: the {d.promo_apr ?? 0}% promo ends {d.promo_end}, but this order pays it off {dateIn(chosen.payoff[d.id] ?? null)}.
+              <Icon name="warning" size={16} /> {d.org_name || d.name}: the {d.promo_apr ?? 0}% promo ends {d.promo_end ? fullDate(d.promo_end) : 'soon'}, but this order pays it off {dateIn(chosen.payoff[d.id] ?? null)}.
               {strategy === 'avalanche' ? ' Avalanche saves a 0% balance for last; Least interest weighs when the promo ends.' : ''}
             </p>
           ))}
@@ -223,7 +224,7 @@ export function DebtPage({ onError }: { onError: (message: string) => void }) {
             .sort((a, b) => (chosen.payoff[a.id] ?? 9999) - (chosen.payoff[b.id] ?? 9999))
             .map((d, i) => (
               <div className="account" key={d.id}>
-                <div>{i + 1}. {d.name} <span className="muted">{money(d.owed)}{d.apr != null ? ` at ${d.apr}%` : ''}{promoActive(d) ? ` (${d.promo_apr ?? 0}% until ${d.promo_end})` : ''}</span></div>
+                <div>{i + 1}. {d.name} <span className="muted">{money(d.owed)}{d.apr != null ? ` at ${d.apr}%` : ''}{promoActive(d) ? ` (${d.promo_apr ?? 0}% until ${d.promo_end ? shortDate(d.promo_end) : 'the promo ends'})` : ''}</span></div>
                 <div>{dateIn(chosen.payoff[d.id] ?? null)}</div>
               </div>
             ))}

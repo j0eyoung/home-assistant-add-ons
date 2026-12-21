@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.9.3 - Calmer Plan, Tidier Phone Screens
+
+### 🔧 Improvements
+* **The Plan no longer says "never" everywhere.** When the spending in your saved plan is more than your income covers after minimum payments, the Plan tab says so once, shows the payoff dates at the most you can spend and still make every date, and offers **Use … as my plan**. "Never at this spending" is now "out of reach at this level", and a date past the 10-year projection reads "over 10 yrs". The dashboard's Payoff plan box shows one line about it instead of a red label on every debt.
+* **Needs attention stays on the Dashboard.** The full orange notice shows on the Dashboard and Accounts. Other tabs get a small orange count in the top bar that opens the Dashboard. Each issue that names a tab has a button that takes you there.
+* **Safe to spend reads plainly**, for example "$40 over this week's $260" and "This month: $900 spent of $1,100".
+* **Phone layouts.** On a phone the Budget table, the Recurring list and the Plan's month by month table show each row stacked with labels, so nothing scrolls sideways or gets cut off. What's left in each Budget category is always in view, and Recurring's "How often" choice is no longer squeezed to one letter.
+* **Dates read the same everywhere**: "Dec 30" (with the year when it isn't this year) instead of "2026-12-30" in Recurring, Debt, the Plan, Accounts and Backups.
+* **Blank dates show a button**, "Set a target" on the Plan and "Add" for a promo end date on the Debt tab, instead of the browser's empty "mm/dd/yyyy" mask.
+* **Confirmations sit under the row.** Filling empty budget targets, disconnecting SimpleFIN, deleting an account, restoring a backup and starting the plan over now ask in a panel in the page instead of a browser pop-up.
+* The To review cards use the page's width when there are only one or two, and their buttons (note, split, receipt, recurring) are bigger to tap.
+* The Recurring tab says how much of its monthly total is loan payments, and why Safe to spend's Regular bills total is lower.
+* Information that was only in a hover tooltip is on the page now (or was already shown under the name).
+
+### 🐞 Fixes
+* An account counted as "stopped updating" from the wrong day in the evening, because "3 days ago" was worked out in UTC. It uses your local date now.
+
 ## 0.9.2 - Bills on Their Days and a Cheaper Payoff Order
 
 ### 🌟 Features

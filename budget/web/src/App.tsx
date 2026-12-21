@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import { api, dollars, fullDate, money, monthLabel, thisMonth } from './api.ts'
+import { api, dollars, fullDate, money, monthLabel, shortDate, thisMonth, daysAgoLocal } from './api.ts'
 import type { BudgetRow, Status } from './api.ts'
 import { Backups } from './Backups.tsx'
 import { CashFlow } from './CashFlow.tsx'
@@ -49,6 +49,9 @@ export function App() {
 
   const toReview = status?.toReview ?? 0
   const issues = status?.health?.issues ?? []
+  // The full notice shows on the Dashboard and on Accounts (where most fixes
+  // are); other tabs get a small badge in the bar that leads back to it.
+  const fullIssues = tab === 'Dashboard' || tab === 'Accounts'
   return (
     <>
       <header className="shell-bar">
@@ -62,6 +65,12 @@ export function App() {
               </button>
             ))}
           </nav>
+          {issues.length > 0 && !fullIssues && (
+            <button className="attn" onClick={() => openTab('Dashboard')}
+              aria-label={`${issues.length} ${issues.length === 1 ? 'thing needs' : 'things need'} attention: open the Dashboard`}>
+              <Icon name="warning" size={16} />{issues.length}
+            </button>
+          )}
           <input type="month" value={month} aria-label="Month" onChange={(e) => setMonth(e.target.value || thisMonth())} />
         </div>
       </header>
@@ -70,10 +79,21 @@ export function App() {
       {status && !status.connected && tab !== 'Accounts' && (
         <p className="notice">No bank connection yet. Go to Accounts and paste a SimpleFIN setup token.</p>
       )}
-      {issues.length > 0 && (
+      {issues.length > 0 && fullIssues && (
         <details className="notice warn" open={issues.length === 1}>
           <summary><strong><Icon name="warning" size={18} />Needs attention{issues.length > 1 ? `: ${issues.length} things` : ''}</strong><span className="sum-toggle">Details</span></summary>
-          <ul>{issues.map((i) => <li key={i}>{i}</li>)}</ul>
+          <ul>
+            {issues.map((i) => {
+              // Issues name the tab that fixes them ("... in the Accounts tab"); offer a way there.
+              const where = TABS.find((t) => t !== tab && i.includes(`${t} tab`))
+              return (
+                <li key={i}>
+                  {i}
+                  {where && <> <button className="link" onClick={() => openTab(where)}>Open {where}<Icon name="arrow-right" size={14} /></button></>}
+                </li>
+              )
+            })}
+          </ul>
         </details>
       )}
       <main>
@@ -265,6 +285,7 @@ function Budget({ month, onError }: PageProps & { month: string }) {
   const [rows, setRows] = useState<BudgetRow[]>([])
   const [message, setMessage] = useState('')
   const [adding, setAdding] = useState(false)
+  const [filling, setFilling] = useState(false) // asking before Fill empty targets
   const load = useCallback(() => {
     api<BudgetRow[]>(`budget?month=${month}`).then(setRows).catch((e) => onError(e.message))
   }, [month, onError])
@@ -287,7 +308,7 @@ function Budget({ month, onError }: PageProps & { month: string }) {
       : `${r.name} no longer rolls over. Each month starts at its target.`)
   })
   const fill = () => {
-    if (!window.confirm('Set a target for every category that has none, from its 3-month average rounded up to the next $10? Existing targets stay as they are.')) return
+    setFilling(false)
     run(async () => {
       const r = await api('budget/fill', 'POST', { month })
       setMessage(r.filled ? `Filled ${r.filled} targets. Trim any that look high.` : 'Nothing to fill: every category with spending already has a target.')
@@ -299,10 +320,19 @@ function Budget({ month, onError }: PageProps & { month: string }) {
     <>
     <section>
       <div className="toolbar">
-        <span className="muted grow">Monthly targets apply to every month. Leave blank for no target. A category that rolls over carries what's left, or what was overspent, into the next month.</span>
-        <button onClick={fill}>Fill empty targets from 3-month average</button>
+        <span className="muted grow">Monthly targets apply to every month. Leave blank for no target. A category that rolls over carries what's left, or what was overspent, into the next month. On dashboard adds a running total for it under the month's figures.</span>
+        <button onClick={() => { setFilling(true); setMessage('') }} disabled={filling}>Fill empty targets from 3-month average</button>
         {!adding && <button onClick={() => { setAdding(true); setMessage('') }}>Add category</button>}
       </div>
+      {filling && (
+        <div className="panel add-category">
+          <span>Set a target for every category that has none, from its 3-month average rounded up to the next $10? Existing targets stay as they are.</span>
+          <span className="panel-actions">
+            <button className="primary" onClick={fill}>Fill targets</button>
+            <button onClick={() => setFilling(false)}>Cancel</button>
+          </span>
+        </div>
+      )}
       {adding && <AddCategory onAdded={load} onDone={() => { setAdding(false); load() }} onError={onError} />}
       {message && <p className="muted">{message}</p>}
       <div className="table-wrap">
@@ -311,7 +341,7 @@ function Budget({ month, onError }: PageProps & { month: string }) {
             <tr>
               <th>Category</th><th className="num">Monthly target</th><th className="num opt">3-mo avg</th><th className="num opt">Last month</th>
               <th className="num">Spent</th><th className="num">Remaining</th><th className="roll">Roll over</th>
-              <th className="track" title="Show a running total on the dashboard">On dashboard</th>
+              <th className="track">On dashboard</th>
             </tr>
           </thead>
           <tbody>
@@ -324,7 +354,7 @@ function Budget({ month, onError }: PageProps & { month: string }) {
                     <span className="small">Roll over</span>
                   </label>
                 </td>
-                <td className="num">
+                <td className="num" data-label="Target">
                   <input className="amount" type="number" min="0" step="10" defaultValue={r.budget || ''} key={r.budget}
                     aria-label={`Monthly target for ${r.name}`}
                     placeholder={r.avg3 > 0 ? String(Math.ceil(r.avg3 / 10) * 10) : ''}
@@ -332,8 +362,8 @@ function Budget({ month, onError }: PageProps & { month: string }) {
                 </td>
                 <td className="num opt muted">{r.avg3 ? dollars(r.avg3) : '—'}</td>
                 <td className="num opt muted">{r.prev ? dollars(r.prev) : '—'}</td>
-                <td className="num">{money(r.spent)}</td>
-                <td className={`num ${r.budget && r.spent > r.available ? 'over' : ''}`}>
+                <td className="num" data-label="Spent">{money(r.spent)}</td>
+                <td className={`num ${r.budget && r.spent > r.available ? 'over' : ''}`} data-label="Left">
                   {r.budget ? money(r.available - r.spent) : '—'}
                   {r.budget > 0 && r.carry !== 0 && (
                     <div className="muted carry">{r.carry > 0 ? `with +${dollars(r.carry)} rolled over` : `with ${dollars(-r.carry)} overspent before`}</div>
@@ -353,10 +383,10 @@ function Budget({ month, onError }: PageProps & { month: string }) {
           <tfoot>
             <tr>
               <td>Total</td>
-              <td className="num">{money(expenses.reduce((s, r) => s + r.budget, 0))}</td>
+              <td className="num" data-label="Target">{money(expenses.reduce((s, r) => s + r.budget, 0))}</td>
               <td className="num opt">{dollars(expenses.reduce((s, r) => s + r.avg3, 0))}</td>
               <td className="num opt">{dollars(expenses.reduce((s, r) => s + r.prev, 0))}</td>
-              <td className="num">{money(expenses.reduce((s, r) => s + r.spent, 0))}</td>
+              <td className="num" data-label="Spent">{money(expenses.reduce((s, r) => s + r.spent, 0))}</td>
               <td />
               <td className="roll" />
               <td className="track" />
@@ -508,8 +538,11 @@ function Accounts({ status, onError, onStatus }: PageProps & { status: Status | 
     return r
   })
   const sync = () => run('sync', () => api('sync', 'POST'))
+  // Disconnect and Delete ask in a panel first (never window.confirm).
+  const [asking, setAsking] = useState<{ kind: 'disconnect' } | { kind: 'delete'; account: any } | null>(null)
   const disconnect = () => {
-    if (window.confirm('Disconnect SimpleFIN? Synced accounts and transactions stay until you delete them.')) run('disconnect', () => api('simplefin/disconnect', 'POST'))
+    setAsking(null)
+    run('disconnect', () => api('simplefin/disconnect', 'POST'))
   }
   const addManual = () => run('manual', async () => {
     await api('accounts', 'POST', manual)
@@ -518,8 +551,8 @@ function Accounts({ status, onError, onStatus }: PageProps & { status: Status | 
   const setType = (a: any, type: string) => run('type', () => api(`accounts/${encodeURIComponent(a.id)}`, 'PATCH', { type }))
   const setBalance = (a: any, balance: string) => run('balance', () => api(`accounts/${encodeURIComponent(a.id)}`, 'PATCH', { balance }))
   const remove = (a: any) => {
-    const hint = a.replaced_by || a.source === 'simplefin' ? '\n\nIf this is the old copy of a reconnected account, use Merge instead: it keeps the history.' : ''
-    if (window.confirm(`Delete ${a.name} and its ${a.transaction_count} transactions from this app?${hint}`)) run('delete', () => api(`accounts/${encodeURIComponent(a.id)}`, 'DELETE'))
+    setAsking(null)
+    run('delete', () => api(`accounts/${encodeURIComponent(a.id)}`, 'DELETE'))
   }
   // Merging an old copy of an account into its replacement (see server/merge.ts).
   const [merging, setMerging] = useState<{ from: any; into: string } | null>(null)
@@ -531,9 +564,9 @@ function Accounts({ status, onError, onStatus }: PageProps & { status: Status | 
   })
   const accountLabel = (id: string) => {
     const a = accounts.find((x) => x.id === id)
-    return a ? `${a.org_name ? `${a.org_name} ` : ''}${a.name} (as of ${a.balance_date})` : id
+    return a ? `${a.org_name ? `${a.org_name} ` : ''}${a.name} (as of ${a.balance_date ? shortDate(a.balance_date) : 'no date'})` : id
   }
-  const stale = (a: any) => a.source === 'simplefin' && a.balance_date && a.balance_date < new Date(Date.now() - 3 * 86400000).toISOString().slice(0, 10)
+  const stale = (a: any) => a.source === 'simplefin' && a.balance_date && a.balance_date < daysAgoLocal(3)
 
   const groups = Object.entries(
     accounts.reduce<Record<string, any[]>>((g, a) => ((g[a.org_name || (a.source === 'manual' ? 'Manual' : 'Other')] ??= []).push(a), g), {}),
@@ -547,12 +580,21 @@ function Accounts({ status, onError, onStatus }: PageProps & { status: Status | 
           <div className="toolbar">
             <span>Connected{status.lastSync ? `, last sync ${new Date(status.lastSync).toLocaleString()}` : ''}</span>
             <button onClick={sync} disabled={Boolean(busy)}>{busy === 'sync' ? 'Syncing…' : 'Sync now'}</button>
-            <button className="link" onClick={disconnect} disabled={Boolean(busy)}>Disconnect</button>
+            <button className="link" onClick={() => setAsking({ kind: 'disconnect' })} disabled={Boolean(busy) || asking?.kind === 'disconnect'}>Disconnect</button>
           </div>
         ) : (
           <div className="toolbar">
             <input className="grow" placeholder="Paste a setup token from bridge.simplefin.org" value={token} onChange={(e) => setToken(e.target.value)} />
             <button onClick={connect} disabled={!token.trim() || Boolean(busy)}>{busy === 'connect' ? 'Connecting…' : 'Connect'}</button>
+          </div>
+        )}
+        {asking?.kind === 'disconnect' && (
+          <div className="panel merge-hint">
+            <span>Disconnect SimpleFIN? Synced accounts and transactions stay until you delete them.</span>
+            <span className="panel-actions">
+              <button className="primary" onClick={disconnect}>Disconnect</button>
+              <button onClick={() => setAsking(null)}>Cancel</button>
+            </span>
           </div>
         )}
         <p className="muted">
@@ -584,8 +626,8 @@ function Accounts({ status, onError, onStatus }: PageProps & { status: Status | 
                     <select value={a.type} onChange={(e) => setType(a, e.target.value)}>
                       {ACCOUNT_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
                     </select>
-                    {' '}as of {a.balance_date} · {a.transaction_count} transactions{a.first_date ? ` since ${fullDate(a.first_date)}` : ''}
-                    {' '}<button className="link" onClick={() => remove(a)}>Delete</button>
+                    {' '}{a.balance_date ? `as of ${shortDate(a.balance_date)}` : 'no balance date'} · {a.transaction_count} transactions{a.first_date ? ` since ${fullDate(a.first_date)}` : ''}
+                    {' '}<button className="link" onClick={() => setAsking({ kind: 'delete', account: a })}>Delete</button>
                   </div>
                 </div>
                 {a.source === 'manual' ? (
@@ -595,6 +637,18 @@ function Accounts({ status, onError, onStatus }: PageProps & { status: Status | 
                   <div className={`num ${a.balance < 0 ? 'over' : ''}`}>{money(a.balance)}</div>
                 )}
               </div>
+              {asking?.kind === 'delete' && asking.account.id === a.id && (
+                <div className="panel merge-hint">
+                  <span>
+                    Delete {a.name} and its {a.transaction_count} transactions from this app?
+                    {a.replaced_by || a.source === 'simplefin' ? ' If this is the old copy of a reconnected account, use Merge instead: it keeps the history.' : ''}
+                  </span>
+                  <span className="panel-actions">
+                    <button className="primary" onClick={() => remove(a)} disabled={Boolean(busy)}>{busy === 'delete' ? 'Deleting…' : 'Delete'}</button>
+                    <button onClick={() => setAsking(null)}>Cancel</button>
+                  </span>
+                </div>
+              )}
               {stale(a) && merging?.from.id !== a.id && (
                 <div className="panel merge-hint">
                   <span>

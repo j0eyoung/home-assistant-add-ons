@@ -186,7 +186,7 @@ A green-tinted neutral ground with one saturated sign green and four reserved si
 
 ## Layout
 
-A 1200px centred column (20px gutters, 12px on phones) under an edge-to-edge green bar. The dashboard is a two-column grid (1.55fr sign, 1fr service panels, 16px gap) that collapses to one column at 900px. Panels stack with 16px margins (12px on phones). Tables fill the width; columns size to content, text wraps at spaces, figures and dates stay on one line (`white-space: nowrap`), and a very long value scrolls inside `.table-wrap`. Breakpoints: 900px (dashboard), 800px (hide secondary columns), 640px (phone: scrolling tab row, month picker beside the title, Transactions and Plan goals restack as grid rows). Month in figures is a ruled list with hairline dividers, not cards.
+A 1200px centred column (20px gutters, 12px on phones) under an edge-to-edge green bar. The dashboard is a two-column grid (1.55fr sign, 1fr service panels, 16px gap) that collapses to one column at 900px. Panels stack with 16px margins (12px on phones). Tables fill the width; columns size to content, text wraps at spaces, figures and dates stay on one line (`white-space: nowrap`), and a very long value scrolls inside `.table-wrap`. Breakpoints: 900px (dashboard), 800px (hide secondary columns), 640px (phone: scrolling tab row, month picker beside the title, Transactions, Debt, Budget, Recurring, Plan goals and month-by-month restack as grid rows). Month in figures is a ruled list with hairline dividers, not cards.
 
 ### Named Rules
 **The Never Truncate Rule.** Text in tables and lists is never cut with an ellipsis or a fixed width; it wraps at spaces, and short values stay on one line.

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { api, dollars, money } from './api.ts'
+import { api, dollars, money, shortDate } from './api.ts'
 import { Icon } from './Icon.tsx'
 
 type Recurring = {
@@ -46,12 +46,15 @@ export function RecurringPage({ onError }: { onError: (message: string) => void 
   const stopped = data.items.filter((r) => r.stopped)
   const monthly = active.reduce((s, r) => s + r.monthly, 0)
   const increases = active.filter((r) => r.increase)
+  // Loan payments are bills here, but Safe to spend leaves them out (the plan
+  // pays them as debts), so its Regular bills total is lower; say why.
+  const loans = active.filter((r) => r.category === 'Debt Payments').reduce((s, r) => s + r.monthly, 0)
 
   return (
     <>
       <section>
         <dl className="figures">
-          <div><dt>Recurring per month</dt><dd>{dollars(monthly)}<small>{active.length} bills and subscriptions</small></dd></div>
+          <div><dt>Recurring per month</dt><dd>{dollars(monthly)}<small>{active.length} bills and subscriptions{loans ? `, ${dollars(loans)} of it loan payments` : ''}</small></dd></div>
           <div><dt>Per year</dt><dd>{dollars(monthly * 12)}<small>at current prices</small></dd></div>
           <div><dt>Price increases</dt><dd>{increases.length}<small>{increases.length ? increases.map((r) => r.merchant).join(', ') : 'none detected'}</small></dd></div>
         </dl>
@@ -61,6 +64,7 @@ export function RecurringPage({ onError }: { onError: (message: string) => void 
         <p className="muted">
           Detected from repeat charges at the same merchant. Change how often or mark one as not recurring and it sticks.
           To add one that wasn't found (a yearly bill, say), use <strong>recurring</strong> on its transaction in Transactions.
+          Safe to spend on the Dashboard counts these bills without loan payments and everyday categories like groceries, so its Regular bills total is lower.
         </p>
         <RecurringTable rows={active} cadences={data.cadences} actions={actions} />
       </section>
@@ -106,11 +110,12 @@ function RecurringTable({ rows, cadences, actions }: { rows: Recurring[]; cadenc
         <tbody>
           {rows.map((r) => (
             <tr key={`${r.key}-${r.amount}-${r.cadence}`}>
-              <td title={r.merchant}>
+              <td>
                 {r.merchant}
-                {r.confirmed && <span className="badge" title="You confirmed this one"><Icon name="check" size={12} />yours</span>}
-                {r.increase && <span className="badge up" title={`Was ${money(r.increase.from)}`}><Icon name="up" size={12} />from {money(r.increase.from)}</span>}
+                {r.confirmed && <span className="badge"><Icon name="check" size={12} />yours</span>}
+                {r.increase && <span className="badge up"><Icon name="up" size={12} />from {money(r.increase.from)}</span>}
                 {r.variable && <span className="badge">varies</span>}
+                <div className="muted small only-narrow">{r.category} · {r.stopped ? `last ${shortDate(r.lastDate)}` : `next ${shortDate(r.nextDate)}`}</div>
               </td>
               <td className="opt muted">{r.category}</td>
               <td className="cadence">
@@ -120,10 +125,10 @@ function RecurringTable({ rows, cadences, actions }: { rows: Recurring[]; cadenc
               </td>
               <td className="num opt">{money(r.amount)}</td>
               <td className="num">{money(r.monthly)}</td>
-              <td className="date opt muted">{r.stopped ? `last ${r.lastDate}` : r.nextDate}</td>
+              <td className="date opt muted">{r.stopped ? `last ${shortDate(r.lastDate)}` : shortDate(r.nextDate)}</td>
               <td className="actions">
                 <button className="mini" onClick={() => actions.ignore(r)}>not recurring</button>
-                {r.confirmed && <button className="mini" title="Back to automatic detection" onClick={() => actions.reset(r.key)}>reset</button>}
+                {r.confirmed && <button className="mini" onClick={() => actions.reset(r.key)}>back to automatic</button>}
               </td>
             </tr>
           ))}

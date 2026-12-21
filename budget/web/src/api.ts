@@ -21,9 +21,13 @@ export const dollars = (n: number | null | undefined) =>
   n == null ? '—' : n.toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 })
 
 // The local date and month: UTC would show next month on the month's last evening.
-export const todayLocal = () => {
+const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+export const todayLocal = () => ymd(new Date())
+// The local date n days ago.
+export const daysAgoLocal = (n: number) => {
   const d = new Date()
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  d.setDate(d.getDate() - n)
+  return ymd(d)
 }
 export const thisMonth = () => todayLocal().slice(0, 7)
 
