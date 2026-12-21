@@ -43,7 +43,7 @@ from engine import WorkoutEngine
 from exercises import GUIDES
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-VERSION = "0.16.2"
+VERSION = "0.17.0"
 
 app = FastAPI(title="AI Workout Tracker")
 app.mount("/static", StaticFiles(directory=os.path.join(HERE, "static")), name="static")

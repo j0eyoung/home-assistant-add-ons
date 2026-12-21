@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.17.0 - One Move at a Time
+
+### 🌟 Features
+* **Today shows one move at a time.** Instead of one long page, Today now opens on the move you're on: its picture, dose, last time and set boxes, with **Previous** and **Next move** below. A strip across the top has one segment per move (blue when its sets are done, yellow for the one on screen); tap a segment to jump to it. The last step is cardio, the cool-down and Finish.
+* **Daily routine and water fold into two small boxes** ("Daily 3 / 5", "Water 24 / 80 oz") above the strip. Tap one to open it in place.
+* **Show the whole list** puts back the full page, and **One move at a time** brings focus mode back. The phone remembers which you picked.
+
+### 🔧 Improvements
+* **Only one set is highlighted.** Before, the first set of every exercise was yellow at once. Now only the next set of the move you're on is, in both views, and the highlight moves on when you finish a move.
+* Next move turns into the main button once every set of the move on screen is ticked, and the page stays on that move while your rest timer runs.
+
 ## 0.16.2 - Workouts Kept Through Restarts
 
 ### 🔧 Improvements

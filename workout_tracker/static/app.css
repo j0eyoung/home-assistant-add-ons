@@ -258,6 +258,30 @@ h2.sec .meta { margin-left: auto; font-size: 0.85rem; font-weight: 600; color: v
 .holdbtn.on::after { position: static; background: var(--sheet); opacity: 1; transform: none; }
 .holdbtn.next { background: var(--hi); color: var(--on-hi); }
 .rest-line { height: 3px; border-radius: 2px; background: var(--line); width: var(--len, 40%); margin: 0 0 2px 0; }
+
+/* Focus mode: the overview boxes, one segment per move, the move you're on, Previous / Next */
+.glance { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 12px; }
+.glance-box { min-height: 44px; padding: 0 10px; border-radius: var(--r-box); border: 1.5px solid var(--rule); background: var(--sheet);
+  color: var(--ink); font-weight: 600; font-size: 0.92rem; display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+.glance-box b { color: var(--pen); font-weight: 800; }
+.glance-box .ico { width: 18px; height: 18px; }
+.glance-box.full .ico:first-child { color: var(--pen); }
+.glance-all { margin-left: auto; }
+.glance-open { margin-bottom: 12px; border-bottom: 1.5px solid var(--rule); }
+.focus-strip { display: flex; gap: 4px; margin: 4px 0 8px; scroll-margin-top: 12px; }
+.focus-strip .seg { flex: 1; height: 24px; padding: 0; border: none; background: none; cursor: pointer; position: relative; }
+.focus-strip .seg::before { content: ""; position: absolute; left: 0; right: 0; top: 9px; height: 6px; border-radius: var(--r-box);
+  border: 1px solid var(--line); background: var(--sheet); }
+.focus-strip .seg.done::before { background: var(--pen); border-color: var(--pen); }
+.focus-strip .seg.on::before { background: var(--hi); border-color: var(--rule); }
+.focus-strip .seg.fin { flex: 0.6; }
+.focus-pos { font-weight: 800; color: var(--teal); font-size: 0.95rem; }
+@media (prefers-color-scheme: dark) { .focus-pos { color: var(--link); } }
+.focus-pos .muted { font-weight: 600; }
+.focus-card > .card { padding-top: 8px; }
+.focus-nav { display: flex; gap: 8px; margin: 12px 0 4px; }
+.focus-nav .btn { flex: 1; }
+.focus-nav .btn.primary { width: auto; }
 .ex-paused .ex-name, .ex-paused .idx { color: var(--ink-2); text-decoration: line-through; text-decoration-thickness: 1.5px; }
 .ex-paused .thumb { filter: grayscale(1); opacity: 0.6; }
 
