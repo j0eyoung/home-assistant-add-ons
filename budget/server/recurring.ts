@@ -1,5 +1,6 @@
 import { db } from './db.ts'
 import { today } from './queries.ts'
+import { addMonths } from '../shared/payoff.ts'
 
 // Finds subscriptions and bills: the same merchant charging a similar amount
 // on a regular schedule. Works from the ledger, so split parts count.
@@ -20,6 +21,9 @@ export type Recurring = {
   count: number
   lastDate: string
   nextDate: string
+  // Twice-a-month and monthly bills: the days of the month they're scheduled
+  // on (see billDays). Null for other cadences or when no pattern shows.
+  days: number[] | null
   variable: boolean
   increase: { from: number; to: number } | null
   stopped: boolean
@@ -51,6 +55,39 @@ const median = (xs: number[]) => {
 }
 export const normalize = (label: string) =>
   label.toLowerCase().replace(/#?\d{3,}/g, ' ').replace(/[^a-z0-9&' ]+/g, ' ').replace(/\s+/g, ' ').trim()
+
+const lastDayOf = (month: string) => new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).getUTCDate()
+
+// Twice-a-month and monthly bills are scheduled on set days of the month, and
+// a charge due on a weekend or holiday posts a few days later (a mortgage due
+// the 1st and 15th shows up on the 2nd or the 17th). Nearby days form one
+// group, and its earliest day is the scheduled one. Null when the latest
+// charges don't show `count` groups holding most of them (a bill that follows
+// a drifting billing cycle keeps the plain every-so-many-days guess).
+export function billDays(dates: string[], count: number): number[] | null {
+  const days = dates.slice(-12).map((d) => Number(d.slice(8, 10))).sort((a, b) => a - b)
+  const groups: number[][] = []
+  for (const d of days) {
+    const group = groups.at(-1)
+    if (group && d - group[0] <= 4) group.push(d)
+    else groups.push([d])
+  }
+  const top = groups.sort((a, b) => b.length - a.length).slice(0, count)
+  if (top.length < count || top.reduce((n, g) => n + g.length, 0) < days.length * 0.75) return null
+  return top.map((g) => g[0]).sort((a, b) => a - b)
+}
+
+// The first scheduled date after `after` for a bill on these days of the
+// month (a day past the month's end is its last day).
+export function nextBillDate(days: number[], after: string): string {
+  for (let k = 0; ; k++) {
+    const month = addMonths(after.slice(0, 7), k)
+    for (const day of days) {
+      const date = `${month}-${String(Math.min(day, lastDayOf(month))).padStart(2, '0')}`
+      if (date > after) return date
+    }
+  }
+}
 
 export function detectRecurring(): Recurring[] {
   const charges = db.prepare(`
@@ -131,6 +168,8 @@ export function detectRecurring(): Recurring[] {
 
       const average = amounts.reduce((s, a) => s + a, 0) / amounts.length
       const lastDay = dayNumber(last.date)
+      const perMonth = cadence.name === 'twice a month' ? 2 : cadence.name === 'monthly' ? 1 : 0
+      const days = perMonth ? billDays(series.map((c) => c.date), perMonth) : null
       found.push({
         key,
         confirmed,
@@ -139,10 +178,13 @@ export function detectRecurring(): Recurring[] {
         cadence: cadence.name,
         amount: last.amount,
         average,
-        monthly: (average * 30.44) / cadence.days,
+        // A steady bill costs what it charges now (a payment that went down
+        // shouldn't keep counting its old amount); a varying one its average.
+        monthly: ((variable ? average : last.amount) * 30.44) / cadence.days,
         count: series.length,
         lastDate: last.date,
-        nextDate: new Date(Math.round(lastDay + cadence.days) * DAY).toISOString().slice(0, 10),
+        nextDate: days ? nextBillDate(days, last.date) : new Date(Math.round(lastDay + cadence.days) * DAY).toISOString().slice(0, 10),
+        days,
         variable,
         increase: !variable && last.amount > base * 1.02 && last.amount - base >= 0.5 ? { from: base, to: last.amount } : null,
         stopped: now - lastDay > cadence.days * 1.6 + 3,

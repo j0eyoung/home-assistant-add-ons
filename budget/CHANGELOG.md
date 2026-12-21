@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.2 - Bills on Their Days and a Cheaper Payoff Order
+
+### 🌟 Features
+* **Least interest payoff order.** The Debt tab has a new card, **Least interest: best order found**. It tries avalanche, snowball and every order of your debts (up to six), then keeps the one that costs the least interest. Avalanche puts a 0% promo balance last while the promo lasts, even behind a low-rate car loan, so the balance can still be there when the full rate starts. Least interest takes the promo end date into account: for example it pays a 21% card first, then the 0% card before its promo ends, then the car loan.
+
+### 🐞 Fixes
+* **Twice-a-month and monthly bills are expected on their real days.** A mortgage paid on the 1st and 15th was expected every 15.2 days (Dec 15, then Dec 30), so Until payday could warn about money running out on a day the bill isn't due. These bills now follow the days of the month they're scheduled on. A charge that posts a few days late because of a weekend or holiday doesn't move the schedule.
+* A bill with a steady amount now counts what it charges now in Recurring's per-month figure, not its average over the past year. A payment that went down (say $1,600 to $1,500) no longer keeps counting the old amount.
+
 ## 0.9.1 - Whole Minimums on a Phone
 
 ### 🐞 Fixes
