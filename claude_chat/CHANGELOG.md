@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.3 - Newer Claude Models
+
+### 🔧 Improvements
+* **Sonnet and Opus are now Sonnet 5.6 and Opus 5.6.** If your model option is `sonnet` or `opus`, new chats use the new version on their own. Effort stays at what you set in the options. If you typed a full model id there, that one is kept.
+* Claude Code inside the add-on is now 2.1.354 (it was 2.1.330).
+* **Some commands that only read now ask first.** Claude Code is stricter about commands it can't fully check ahead of time, such as ones with `$`, brackets or comments in them, so you may see a few more approval cards. "Allow commands in this chat" still covers them. The scheduled health check never runs commands that need approval, so it skips these too.
+
 ## 0.2.2 - Approvals You Meant
 
 ### 🔧 Improvements
