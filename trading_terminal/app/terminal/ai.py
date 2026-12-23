@@ -8,7 +8,7 @@ import anthropic
 
 from . import config
 
-MODEL = "claude-opus-5-5"
+MODEL = "claude-opus-5-6"
 
 SYSTEM = """You are the research desk inside a personal trading terminal used by one \
 self-directed investor. Each question arrives with a <context> block holding the \

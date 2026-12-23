@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.3 - Claude Opus 5.6
+
+### 🔧 Improvements
+* **With an Anthropic API key, the research desk now uses Claude Opus 5.6** for questions, the morning brief, headline sentiment and alert explanations. Opus 5.6 needs an API account with Anthropic's standard 30-day data retention.
+* **With your Claude subscription, it follows Claude Code's own default model.** Claude Code inside the add-on is now 2.1.354, where that default is a 5.6 model on most plans.
+
 ## 0.6.2 - Names Never Cut Off
 
 ### 🔧 Improvements

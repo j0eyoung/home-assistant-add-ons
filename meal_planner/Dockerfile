@@ -16,7 +16,8 @@ RUN pip install --no-cache-dir -r requirements.txt
 # Bake the ingredient parser's NLTK data into the image so it is not downloaded on every start
 RUN python -c "from ingredient_parser import parse_ingredient; parse_ingredient('1 cup rice')"
 
-RUN npm install -g @anthropic-ai/claude-code && npm cache clean --force
+# Pinned: an unpinned install stays in the build cache, so rebuilds would keep an old version
+RUN npm install -g @anthropic-ai/claude-code@2.1.354 && npm cache clean --force
 
 COPY . .
 

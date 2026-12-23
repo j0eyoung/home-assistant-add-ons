@@ -34,7 +34,7 @@ def test_generate_week_through_the_cli(client, fake_claude):
 
     args, prompt, timeout, env = fake_claude.calls[0]
     assert args[:2] == ["/fake/claude", "-p"] and args[args.index("--tools") + 1] == ""   # text calls get no tools
-    assert args[args.index("--model") + 1] == "claude-sonnet-5-5"
+    assert args[args.index("--model") + 1] == "claude-sonnet-5-6"
     assert "Guests on Friday" in prompt and "EXCEPT ocean fish" in prompt
     assert "SUPERVISOR_TOKEN" not in env and "ANTHROPIC_API_KEY" not in env
     assert timeout == 600
@@ -174,7 +174,7 @@ def _api_errors():
         (anthropic.APITimeoutError(request=req), "Claude took too long. Try again."),
         (anthropic.APIConnectionError(request=req), "Can't reach Claude."),
         (anthropic.RateLimitError("slow", response=resp(429), body=None), "Claude is over its limit"),
-        (anthropic.NotFoundError("nf", response=resp(404), body=None), 'Claude doesn\'t know the model "claude-sonnet-5-5"'),
+        (anthropic.NotFoundError("nf", response=resp(404), body=None), 'Claude doesn\'t know the model "claude-sonnet-5-6"'),
         (anthropic.InternalServerError("x", response=resp(529), body=None), "Claude is having trouble"),
         (anthropic.BadRequestError("x", response=resp(400), body={"error": {"message": "Your credit balance is too low"}}),
          "Claude couldn't do that: Your credit balance is too low"),
@@ -188,7 +188,7 @@ def test_swap_with_api_key(client, fake_anthropic):
     assert planned(client)[(d, "dinner")] == "API stew"
     assert fake_anthropic.clients[0]["api_key"] == "sk-test"
     assert fake_anthropic.clients[0]["max_retries"] == 0 and fake_anthropic.clients[0]["timeout"] <= 270
-    assert fake_anthropic.requests[0]["model"] == "claude-sonnet-5-5"
+    assert fake_anthropic.requests[0]["model"] == "claude-sonnet-5-6"
 
 
 def test_generate_with_api_key(client, fake_anthropic):

@@ -5,7 +5,7 @@ import os
 OPTIONS_PATH = os.getenv("OPTIONS_PATH", "/data/options.json")
 
 _DEFAULTS = {
-    "anthropic_api_key": "", "model": "claude-sonnet-5-5", "usda_api_key": "", "upcdatabase_api_key": "",
+    "anthropic_api_key": "", "model": "claude-sonnet-5-6", "usda_api_key": "", "upcdatabase_api_key": "",
     "recipeapi_key": "", "recipeapi_monthly_budget": 450, "pexels_api_key": "", "pixabay_api_key": "",
     "s3_endpoint": "", "s3_bucket": "", "s3_access_key": "", "s3_secret_key": "", "s3_region": "auto",
     "s3_prefix": "meals/images",

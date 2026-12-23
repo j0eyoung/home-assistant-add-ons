@@ -1,6 +1,6 @@
 name: "Meal & Grocery Planner"
 description: "Weekly AI meal plans, recipes, a pantry you fill by scanning barcodes, and a store-grouped grocery list synced to Home Assistant."
-version: "0.4.0"
+version: "0.4.1"
 slug: "meal_planner"
 image: "ghcr.io/j0eyoung/{arch}-ha-meal-planner"
 arch:
@@ -24,7 +24,7 @@ map:
 options:
   claude_code_oauth_token: ""
   anthropic_api_key: ""
-  model: "claude-sonnet-5-5"
+  model: "claude-sonnet-5-6"
   usda_api_key: ""
   upcdatabase_api_key: ""
   recipeapi_key: ""

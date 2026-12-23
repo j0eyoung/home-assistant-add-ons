@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.1 - Claude Sonnet 5.6
+
+### 🔧 Improvements
+* **New installs use Claude Sonnet 5.6** for plans, swaps, recipe import and photos.
+* **Already installed? Check the model option.** Home Assistant keeps the options you saved, so yours may still say `claude-sonnet-5-5`. Change **Claude model** to `claude-sonnet-5-6` on the add-on's Configuration tab, then restart the add-on.
+* Claude Code inside the add-on is now 2.1.354, which Sonnet 5.6 needs.
+
 ## 0.4.0 - Plan Around Today's Workout
 
 ### 🌟 Features
