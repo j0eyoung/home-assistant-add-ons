@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.10.1 - Newer Claude Models
+
+### 🔧 Improvements
+* **Sonnet and Opus are now Sonnet 5.6 and Opus 5.6.** Categories, Ask, the daily briefing, insights, receipts and plan import use the new version of whichever model you picked in the add-on's options. There's nothing to change.
+* Claude Code inside the add-on is now 2.1.354 (it was 2.1.353), which the new models need.
+
 ## 0.10.0 - A New Look, Built for Your Phone
 
 ### ✨ New

@@ -1,7 +1,8 @@
 # Debian rather than Alpine: the Claude Code CLI needs glibc.
 FROM node:24-bookworm-slim
 WORKDIR /app
-RUN npm install -g @anthropic-ai/claude-code && npm cache clean --force
+# Pinned: an unpinned install stays in the build cache, so rebuilds would keep an old version
+RUN npm install -g @anthropic-ai/claude-code@2.1.354 && npm cache clean --force
 COPY package*.json ./
 RUN npm ci
 COPY . .
