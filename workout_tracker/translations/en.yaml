@@ -35,6 +35,13 @@ configuration:
   s3_prefix:
     name: Pictures folder
     description: Folder inside the bucket where the pictures are (workout/yoga).
+  access_key:
+    name: Access key
+    description: >-
+      Optional, at least 16 characters. The key a script needs to call the add-on's port on your
+      home network (sent as "Authorization: Bearer <key>"). Leave it blank and the add-on makes its own. Your phone gets
+      the key from the link in the app under Settings > Install as an app; changing it here signs
+      installed phones out until they open the new link.
   api_ninjas_monthly_budget:
     name: API Ninjas calls per month
     description: >-

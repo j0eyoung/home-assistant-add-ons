@@ -27,5 +27,7 @@ python3 db.py
 python3 ninjas_sync.py &
 
 # Web UI and its API (Home Assistant ingress and direct on port 8501). Claude Terminal uses
-# the same server for /workout/today and /workout/log.
-exec uvicorn api:app --host 0.0.0.0 --port 8501
+# the same server for /workout/today and /workout/log. On the port, everything else needs the
+# access key (access.py), which trusts callers by their real address: --no-proxy-headers stops
+# an X-Forwarded-For header from changing it.
+exec uvicorn api:app --host 0.0.0.0 --port 8501 --no-proxy-headers

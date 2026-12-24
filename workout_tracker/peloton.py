@@ -4,7 +4,8 @@ script, a Home Assistant automation), kept per ride and offered on Today as card
 How a ride gets here
 --------------------
 POST it to the add-on when the ride ends, on its own port on the home network (http://<home-assistant>:8501, the
-same port Claude Terminal uses) or through ingress. Two ways, the same fields:
+same port Claude Terminal uses) or through ingress. Uploading needs no key, because a small board can't keep one; an
+upload can be up to 10 MB (5 MB as CSV). Two ways, the same fields:
 
   POST /api/peloton/rides        JSON, as below
   POST /api/peloton/rides/csv    a CSV file as the body: one header row of sample field names, one row per sample.
@@ -55,7 +56,9 @@ Examples with made-up numbers: samples/peloton_ride.json and samples/peloton_rid
        -H "Content-Type: text/csv" --data-binary @samples/peloton_ride.csv
 The answer is {"ok", "created", "ride": the summary, "warnings": [...]}; a 400 says in plain words what was wrong.
 GET /api/peloton/rides lists the last 30 days, GET /api/peloton/rides/<ride_id> adds the samples, and
-POST /api/peloton/rides/ignore {"ids": [...]} stops a ride (a test upload, say) being offered on Today."""
+POST /api/peloton/rides/ignore {"ids": [...]} stops a ride (a test upload, say) being offered on Today. Unlike the
+uploads, these three need the add-on's access key when called on the port (see access.py):
+  curl -H "Authorization: Bearer <access key>" http://homeassistant.local:8501/api/peloton/rides"""
 import datetime
 import json
 import re

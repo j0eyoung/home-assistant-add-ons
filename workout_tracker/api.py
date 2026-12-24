@@ -3,6 +3,8 @@
 
 The UI is served through Home Assistant ingress under a per-install path prefix, so the
 page only ever uses relative URLs (e.g. fetch("api/plan")).
+
+Who may call what is decided in access.py, before any route here runs.
 """
 import base64
 import binascii
@@ -19,6 +21,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
+import access
 import chatlog
 import coach
 import garmin_sync
@@ -43,9 +46,10 @@ from engine import WorkoutEngine
 from exercises import GUIDES
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-VERSION = "0.17.1"
+VERSION = "0.18.0"
 
 app = FastAPI(title="AI Workout Tracker")
+app.add_middleware(access.Gate)     # the only middleware, so it sees every request before anything else
 app.mount("/static", StaticFiles(directory=os.path.join(HERE, "static")), name="static")
 engine = WorkoutEngine()
 
@@ -822,9 +826,15 @@ def save_ski_tests(r: SkiResults):
 
 
 @app.get("/api/install")
-def install_info():
-    """The add-on's own address on the home network, for adding it to the phone's home screen."""
-    return ha.direct_address()
+def install_info(request: Request):
+    """The add-on's own address on the home network, for adding it to the phone's home screen. The links carry the
+    access key (opening one signs that phone in), so only a caller who already has full access is given them."""
+    info = ha.direct_address()
+    if getattr(request.state, "full_access", False):
+        for k in ("url", "fallback"):
+            if info.get(k):
+                info[k] = access.pairing_link(info[k])
+    return info
 
 
 @app.get("/sw.js")
@@ -1348,6 +1358,8 @@ def _start_garmin_sync():
 
 # --- Peloton rides: the bike's numbers, sent by the sniffer board (or any script) when a ride ends ----------------
 # The upload format is described at the top of peloton.py. Rides show on Today under cardio, like a watch activity.
+# The two uploads are the only routes that change anything without the access key (the board can't hold one);
+# access.py stops each at its size limit as it arrives.
 
 PELOTON_CSV_MAX_BYTES = 5_000_000
 
