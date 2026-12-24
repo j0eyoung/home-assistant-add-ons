@@ -32,7 +32,7 @@ import pandas as pd  # noqa: E402
 
 from terminal import alerts, config, gains, journal, pin, sources, store, tools  # noqa: E402
 from terminal.brokers.base import Broker  # noqa: E402
-from web import server  # noqa: E402
+from web import access, gate, server  # noqa: E402
 
 PIN = "4821"
 
@@ -67,6 +67,9 @@ def fresh(monkeypatch):
     alerts.PATH.unlink(missing_ok=True)
     server._memo.clear()
     monkeypatch.setattr(server, "connect_all", lambda only=None: pytest.fail("tried to connect to a real broker"))
+    monkeypatch.setattr(server, "quotes", lambda syms: {})   # no quote unless a test supplies one (see quote())
+    for k in ("ACCESS_KEY", "HOST"):
+        monkeypatch.delenv(k, raising=False)
     yield
 
 
@@ -76,6 +79,11 @@ def use(*brokers):
 
 def order(**kw):
     return {"symbol": "AAPL", "side": "buy", "qty": 1, "type": "limit", "price": 100, "ref": 100, "confirm": True, **kw}
+
+
+def quote(monkeypatch, **last):
+    """The server's own quotes for this test, e.g. quote(monkeypatch, AAPL=200)."""
+    monkeypatch.setattr(server, "quotes", lambda syms: {s: {"last": last[s]} for s in syms if s in last})
 
 
 def teardown_module():
@@ -194,6 +202,59 @@ def test_a_value_limit_needs_a_price(monkeypatch):
     use(fake)
     with pytest.raises(ValueError, match="no price to check it against"):
         server.order_submit_api({}, order(broker="Fake", type="market", price=None, ref=None), {})
+    with pytest.raises(ValueError, match="no price to check it against"):   # the page's own figure doesn't count
+        server.order_submit_api({}, order(broker="Fake", type="market", price=None, ref=5), {})
+    assert not fake.sent
+
+
+def test_value_limit_uses_the_servers_quote_not_the_pages(monkeypatch):
+    monkeypatch.setattr(config, "MAX_ORDER_VALUE", 5000.0)
+    quote(monkeypatch, AAPL=200.0)
+    fake = FakeBroker()
+    use(fake)
+    cheap = order(broker="Fake", type="market", price=None, qty=100, ref=0.01)   # the page says a cent a share
+    with pytest.raises(ValueError, match=r"about \$20,000, over your limit of \$5,000"):
+        server.order_submit_api({}, cheap, {})
+    assert "over your limit" in server.order_preview_api({}, cheap, {})["warnings"][0]
+    assert not fake.sent
+    assert server.order_submit_api({}, {**cheap, "qty": 20}, {})["id"] == "ID1"   # $4,000 at the real price
+
+
+def test_buy_limit_is_valued_at_its_own_price(monkeypatch):
+    monkeypatch.setattr(config, "MAX_ORDER_VALUE", 5000.0)
+    quote(monkeypatch, AAPL=200.0)
+    fake = FakeBroker()
+    use(fake)
+    assert server.order_submit_api({}, order(broker="Fake", qty=40, price=100), {})["id"] == "ID1"   # can't cost more
+
+
+def test_other_orders_are_valued_at_the_market_when_it_is_higher(monkeypatch):
+    monkeypatch.setattr(config, "MAX_ORDER_VALUE", 5000.0)
+    quote(monkeypatch, AAPL=200.0)
+    fake = FakeBroker()
+    use(fake)
+    for kw in ({"side": "sell", "type": "limit", "price": 1},     # a short that fills at the market, not at $1
+               {"side": "buy", "type": "stop", "price": 1},
+               {"side": "sell", "type": "trailing", "price": 2}):
+        with pytest.raises(ValueError, match=r"about \$8,000, over your limit"):
+            server.order_submit_api({}, order(broker="Fake", qty=40, **kw), {})
+    with pytest.raises(ValueError, match=r"about \$12,000, over your limit"):   # its own price, when that is higher
+        server.order_submit_api({}, order(broker="Fake", qty=40, type="stop", price=300), {})
+    assert not fake.sent
+
+
+@pytest.mark.parametrize("bad", [{"side": "short"}, {"side": "SELL"}, {"side": None}, {"type": "moo"}, {"type": "MARKET"},
+                                 {"tif": "ioc"}, {"qty": "nan"}, {"qty": "inf"}, {"qty": -1}, {"price": "nan"},
+                                 {"price": -5}, {"take_profit": "inf"}, {"stop_loss": -1},
+                                 {"type": "trailing", "price": "nan"}])
+def test_orders_the_terminal_does_not_offer_are_refused(monkeypatch, bad):
+    monkeypatch.setattr(config, "MAX_ORDER_SHARES", 50.0)   # a quantity that isn't a number must not slip past this
+    fake = FakeBroker()
+    use(fake)
+    with pytest.raises(ValueError):
+        server.order_submit_api({}, order(broker="Fake", **bad), {})
+    with pytest.raises(ValueError):
+        server.order_preview_api({}, order(broker="Fake", **bad), {})
     assert not fake.sent
 
 
@@ -357,3 +418,220 @@ def test_alert_remove_ignores_a_bad_index():
     assert [a["symbol"] for a in alerts.load()] == ["AAPL", "MSFT"]
     server.alerts_api({}, {"action": "remove", "index": 0}, {})
     assert [a["symbol"] for a in alerts.load()] == ["MSFT"]
+
+
+# ---------- who may call (web/access.py) ----------
+INGRESS, LAN, ADDON, KEY = "172.30.32.2", "192.168.1.50", "172.30.33.5", "correct-horse-battery-staple"
+
+
+async def _inside(scope, receive, send):
+    """Stands in for the app behind the guard: answers 200 'inside' to anything that reaches it."""
+    await send({"type": "http.response.start", "status": 200, "headers": [(b"content-type", b"text/plain")]})
+    await send({"type": "http.response.body", "body": b"inside"})
+
+
+def call(path="/", peer=LAN, method="GET", headers=None, query="", app=None):
+    """One request straight into the ASGI app, as if from `peer`. (status, headers, body)"""
+    sent = []
+    scope = {"type": "http", "http_version": "1.1", "method": method, "scheme": "http", "path": path,
+             "raw_path": path.encode(), "query_string": query.encode(), "root_path": "",
+             "headers": [(k.lower().encode(), v.encode()) for k, v in (headers or {}).items()],
+             "client": (peer, 50000) if peer else None, "server": ("testserver", 8501)}
+
+    async def run():
+        waiting = [{"type": "http.request", "body": b"", "more_body": False}]
+
+        async def receive():
+            if waiting:
+                return waiting.pop()
+            await asyncio.Event().wait()   # nothing more arrives; the app is watching for a disconnect
+
+        async def send(message):
+            sent.append(message)
+
+        await (app or access.Guard(_inside))(scope, receive, send)
+
+    asyncio.run(run())
+    start = next(m for m in sent if m["type"] == "http.response.start")
+    body = b"".join(m.get("body", b"") for m in sent if m["type"] == "http.response.body")
+    return start["status"], {k.decode(): v.decode() for k, v in start["headers"]}, body
+
+
+def addon(monkeypatch, key=""):
+    """As inside the add-on: listening on every address, with this access_key."""
+    monkeypatch.setenv("HOST", "0.0.0.0")
+    monkeypatch.setenv("ACCESS_KEY", key)
+
+
+def test_home_assistant_gets_everything(monkeypatch):
+    addon(monkeypatch)
+    for path, method in (("/", "GET"), ("/api/account", "GET"), ("/api/orders/submit", "POST"), ("/static/app.js", "GET")):
+        assert call(path, INGRESS, method)[::2] == (200, b"inside")
+
+
+@pytest.mark.parametrize("peer", [LAN, ADDON, "172.30.32.1", "127.0.0.1", "::1", "10.0.0.2", "testclient", None])
+def test_nobody_else_gets_in_without_a_key(monkeypatch, peer):
+    addon(monkeypatch)
+    for path, method in (("/", "GET"), ("/api/account", "GET"), ("/api/orders/submit", "POST"),
+                         ("/api/orders/cancel", "POST"), ("/api/ask", "POST"), ("/static/app.js", "GET")):
+        status, headers, body = call(path, peer, method, {"x-terminal": "1"})
+        assert status == 401 and b"inside" not in body, (peer, path)
+        assert headers["content-type"] == "application/json" and headers["cache-control"] == "no-store"
+
+
+def test_a_browser_is_told_where_to_go(monkeypatch):
+    addon(monkeypatch)
+    status, headers, body = call("/", LAN, headers={"accept": "text/html,application/xhtml+xml"})
+    assert status == 401 and headers["content-type"].startswith("text/html")
+    assert b"Home Assistant sidebar" in body and b"inside" not in body
+
+
+def test_a_forwarded_header_changes_nothing(monkeypatch):
+    addon(monkeypatch, KEY)
+    for h in ({"x-forwarded-for": INGRESS}, {"forwarded": f"for={INGRESS}"}, {"x-real-ip": INGRESS},
+              {"x-ingress-path": "/api/hassio_ingress/abc"}, {"host": "172.30.32.2"}):
+        assert call("/api/account", LAN, headers=h)[0] == 401
+
+
+def test_the_access_key_lets_a_program_in(monkeypatch):
+    addon(monkeypatch, KEY)
+    assert call("/api/account", LAN, headers={"authorization": f"Bearer {KEY}"})[::2] == (200, b"inside")
+    assert call("/api/account", ADDON, headers={"authorization": f"bearer {KEY}"})[0] == 200
+    for wrong in ("Bearer nope", f"Bearer {KEY}x", f"Bearer {KEY[:-1]}", "Bearer ", f"Basic {KEY}", KEY, "Bearer caf\u00e9"):
+        assert call("/api/account", LAN, headers={"authorization": wrong})[0] == 401, wrong
+
+
+def test_a_browser_signs_in_once_with_the_key(monkeypatch):
+    addon(monkeypatch, KEY)
+    status, headers, body = call("/", LAN, query=f"key={KEY}")
+    assert status == 303 and headers["location"] == "./" and body == b""
+    cookie = headers["set-cookie"]
+    assert KEY not in cookie and "HttpOnly" in cookie and "SameSite=Lax" in cookie and "Max-Age=2592000" in cookie
+    session = cookie.split(";")[0]
+    assert call("/", LAN, headers={"cookie": session})[::2] == (200, b"inside")
+    assert call("/api/orders/submit", LAN, "POST", {"cookie": f"theme=dark; {session}"})[0] == 200
+    # a wrong key, the key anywhere but the front page, and a made-up cookie all get nowhere
+    assert call("/", LAN, query="key=nope")[0] == 401
+    assert "set-cookie" not in call("/", LAN, query="key=nope")[1]
+    assert call("/api/account", LAN, query=f"key={KEY}")[0] == 401
+    assert call("/", LAN, "POST", query=f"key={KEY}")[0] == 401
+    assert call("/", LAN, headers={"cookie": f"{access.COOKIE}={KEY}"})[0] == 401
+    assert call("/", LAN, headers={"cookie": f"{access.COOKIE}="})[0] == 401
+    # changing the key ends the session
+    monkeypatch.setenv("ACCESS_KEY", KEY + "-changed")
+    assert call("/", LAN, headers={"cookie": session})[0] == 401
+
+
+@pytest.mark.parametrize("weak", ["", " ", "1234", "fifteen-chars-x"])
+def test_no_key_or_a_short_key_means_home_assistant_only(monkeypatch, weak):
+    addon(monkeypatch, weak)
+    assert call("/api/account", LAN, headers={"authorization": f"Bearer {weak}"})[0] == 401
+    assert call("/", LAN, query=f"key={weak}")[0] == 401
+    assert call("/", LAN, headers={"cookie": f"{access.COOKIE}={access._cookie_value(weak)}"})[0] == 401
+    assert call("/", INGRESS)[0] == 200
+
+
+def test_on_your_own_pc_this_computer_needs_no_key(monkeypatch):
+    for host in (None, "127.0.0.1", "localhost"):
+        monkeypatch.delenv("HOST", raising=False) if host is None else monkeypatch.setenv("HOST", host)
+        assert call("/api/account", "127.0.0.1")[0] == 200
+        assert call("/api/account", "::1")[0] == 200
+        assert call("/api/account", LAN)[0] == 401     # started some other way and reachable from outside
+    monkeypatch.setenv("HOST", "not an address")
+    assert call("/api/account", "127.0.0.1")[0] == 401
+
+
+def test_the_real_app_is_behind_the_guard(monkeypatch):
+    addon(monkeypatch)
+    for path in ("/", "/api/pin", "/api/account", "/api/prefs", "/static/app.js", "/static/index.html", "/nope"):
+        assert call(path, LAN, app=server.app)[0] == 401, path
+    assert call("/api/orders/submit", ADDON, "POST", {"x-terminal": "1"}, app=server.app)[0] == 401
+    assert call("/api/ask", ADDON, "POST", {"x-terminal": "1"}, app=server.app)[0] == 401
+    status, _, body = call("/api/pin", INGRESS, app=server.app)
+    assert status == 200 and b'"set":false' in body
+    assert call("/static/app.js", INGRESS, app=server.app)[0] == 200
+
+
+def test_a_websocket_from_outside_is_closed(monkeypatch):
+    addon(monkeypatch)
+    sent = []
+
+    async def go(peer):
+        async def receive():
+            return {"type": "websocket.connect"}
+
+        async def send(message):
+            sent.append(message)
+        await access.Guard(_inside)({"type": "websocket", "path": "/", "headers": [], "client": (peer, 1)}, receive, send)
+
+    asyncio.run(go(LAN))
+    assert sent == [{"type": "websocket.close", "code": 1008}]
+
+
+# ---------- the classic screens' front door (web/gate.py) ----------
+def test_classic_front_door_only_knows_home_assistant():
+    assert gate.allowed(INGRESS)
+    for peer in (LAN, ADDON, "172.30.32.1", "127.0.0.1", "", "172.30.32.20"):
+        assert not gate.allowed(peer)
+
+
+def test_classic_front_door_passes_allowed_callers_and_drops_the_rest():
+    async def scenario():
+        async def echo(reader, writer):
+            while data := await reader.read(65536):
+                writer.write(b"classic:" + data)
+                await writer.drain()
+            writer.close()
+
+        inner = await asyncio.start_server(echo, "127.0.0.1", 0)
+        inner_port = inner.sockets[0].getsockname()[1]
+
+        async def through(allow, port=inner_port, payload=b"hello"):
+            door = await gate.serve(0, port, allow=allow, host="127.0.0.1")
+            try:
+                reader, writer = await asyncio.open_connection("127.0.0.1", door.sockets[0].getsockname()[1])
+                reply = asyncio.ensure_future(reader.read())   # read while sending, or a large echo backs up
+                try:
+                    writer.write(payload)
+                    await writer.drain()
+                    writer.write_eof()
+                    return await asyncio.wait_for(reply, 10)
+                except ConnectionError:
+                    return b""   # hung up on without an answer
+                finally:
+                    writer.close()
+            finally:
+                door.close()
+
+        async def browser():
+            """Keeps its side open while it waits for the answer, as a browser does, then sends a second message."""
+            door = await gate.serve(0, inner_port, allow=lambda peer: True, host="127.0.0.1")
+            try:
+                reader, writer = await asyncio.open_connection("127.0.0.1", door.sockets[0].getsockname()[1])
+                got = []
+                for message in (b"one", b"two"):
+                    writer.write(message)
+                    await writer.drain()
+                    got.append(await asyncio.wait_for(reader.readexactly(len(b"classic:") + len(message)), 5))
+                writer.close()
+                return got
+            finally:
+                door.close()
+
+        seen = []
+        big = os.urandom(600_000)
+        kept_open = await browser()
+        results = (await through(lambda peer: seen.append(peer) or True),
+                   await through(lambda peer: False),
+                   await through(lambda peer: True, payload=big))
+        inner.close()
+        down = await through(lambda peer: True)   # the classic app isn't up (yet): closed, not hung
+        return results, seen, big, down, kept_open
+
+    (ok, refused, echoed), seen, big, down, kept_open = asyncio.run(scenario())
+    assert kept_open == [b"classic:one", b"classic:two"]
+    assert ok == b"classic:hello" and seen == ["127.0.0.1"]
+    assert refused == b""
+    assert echoed.replace(b"classic:", b"") == big
+    assert down == b""
+

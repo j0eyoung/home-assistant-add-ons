@@ -2,7 +2,7 @@
 
 Run locally:   .venv\\Scripts\\python -m web.server            (http://localhost:8501)
 In the add-on, addon_entry.py starts it behind Home Assistant's ingress proxy. Every URL the page uses is
-relative, so it works under ingress's /api/hassio_ingress/<token>/ prefix.
+relative, so it works under ingress's /api/hassio_ingress/<token>/ prefix. web/access.py decides who may call.
 
 Speed: slow sources are memoised in memory with stale-while-revalidate (an expired value is returned at once
 and refreshed in the background), heavy pages never wait on optional data, and the most used data is warmed
@@ -25,6 +25,7 @@ import numpy as np
 import pandas as pd
 from starlette.applications import Starlette
 from starlette.concurrency import run_in_threadpool
+from starlette.middleware import Middleware
 from starlette.requests import Request
 from starlette.responses import HTMLResponse, Response, StreamingResponse
 from starlette.routing import Mount, Route
@@ -37,8 +38,9 @@ from terminal import (alerts, backtest, cache, collector, config, data, exits, g
                       pin, predictions, prefs, profile, sources, store, stream, tools, watchlists)
 from terminal import indicators as ind  # noqa: E402
 from terminal.brokers import OrderRequest, connect_all  # noqa: E402
+from web import access  # noqa: E402
 
-VERSION = "0.6.2"
+VERSION = "0.7.0"
 STATIC = Path(__file__).resolve().parent / "static"
 NY, LOCAL_TZ = "America/New_York", "America/Denver"
 SLOW = 1.0
@@ -767,21 +769,33 @@ def _trail(b: dict, key: str) -> tuple[float | None, float | None]:
     if v in (None, "", 0, "0"):
         return None, None
     v = float(v)
-    if v <= 0:
+    if not math.isfinite(v) or v <= 0:
         raise ValueError("The trailing amount must be more than 0")
     return (v, None) if b.get(key + "_unit", "%") == "%" else (None, v)
 
 
+SIDES, ORDER_TYPES, TIFS = ("buy", "sell"), ("market", "limit", "stop", "trailing"), ("day", "gtc")
+
+
 def _order_req(b: dict) -> tuple[OrderRequest, tuple[float | None, float | None]]:
     """The entry order, plus the trailing stop to place once it fills ((None, None) when there isn't one)."""
-    f = lambda k: float(b[k]) if b.get(k) not in (None, "", 0, "0") else None
-    otype = b.get("type", "market")
+    def f(k):
+        if b.get(k) in (None, "", 0, "0"):
+            return None
+        v = float(b[k])
+        if not math.isfinite(v) or v <= 0:
+            raise ValueError("Prices must be more than 0")
+        return v
+    side, otype, tif = b.get("side", "buy"), b.get("type", "market"), b.get("tif", "day")
+    # Only the values the brokers know. Anything else used to slip through as a sell, or as a market order.
+    if side not in SIDES or otype not in ORDER_TYPES or tif not in TIFS:
+        raise ValueError("That isn't an order this terminal can send (side, order type or time in force).")
     px = f("price")
     tp, tv = _trail(b, "price") if otype == "trailing" else (None, None)
-    req = OrderRequest(str(b["symbol"]).strip().upper(), b.get("side", "buy"), float(b.get("qty") or 0), otype,
-                       px if otype == "limit" else None, px if otype == "stop" else None, b.get("tif", "day"),
+    req = OrderRequest(str(b["symbol"]).strip().upper(), side, float(b.get("qty") or 0), otype,
+                       px if otype == "limit" else None, px if otype == "stop" else None, tif,
                        f("take_profit"), f("stop_loss"), tp, tv)
-    if req.qty <= 0:
+    if not math.isfinite(req.qty) or req.qty <= 0:
         raise ValueError("Quantity must be more than 0")
     if otype == "trailing" and not (tp or tv):
         raise ValueError("Enter how far the trailing stop should follow the price")
@@ -836,7 +850,8 @@ def order_preview_api(p, b, pp):
                 warnings.append(f"You hold {have:g}: selling {req.qty:g} also opens a short of {req.qty - have:g}.")
         except Exception:
             pass
-    over = limits.problem(req, unit, _held_qty(br.name, req.symbol)) if limits.on() else None
+    over = limits.problem(req, _limit_unit(req, b) if config.MAX_ORDER_VALUE else None,
+                          _held_qty(br.name, req.symbol)) if limits.on() else None
     if over:
         warnings.insert(0, over.replace(" Nothing was sent.", " Submit will be refused."))
     if config.LIVE:
@@ -871,6 +886,27 @@ def _held_qty(name: str, symbol: str) -> float | None:
         return None
 
 
+def _limit_unit(req: OrderRequest, b: dict) -> float | None:
+    """The price per share that max_order_value is checked against.
+
+    For shares it comes from this server's own quote, never from the page: the page's figure can belong to the
+    symbol you were looking at a moment ago, and a request can state any figure it likes. A buy limit can't cost
+    more than its own price, so that is used as it is. Every other order (market, stop, trailing, and a sell limit,
+    which fills at the market when its price is below it) is valued at the higher of the quote and its own price.
+    Option contracts have no quote here, so they keep their own price or, failing that, the page's figure."""
+    stated = req.limit_price or req.stop_price
+    if req.is_option:
+        return stated or b.get("ref")
+    if req.side == "buy" and req.order_type == "limit":
+        return stated
+    try:
+        last = (quotes([req.symbol]).get(req.symbol) or {}).get("last")
+    except Exception:
+        last = None
+    prices = [float(x) for x in (stated, last) if x]
+    return max(prices) if prices else None
+
+
 def order_submit_api(p, b, pp):
     if not b.get("confirm"):
         return fail("Order not confirmed")
@@ -882,9 +918,8 @@ def order_submit_api(p, b, pp):
     if not checked and live_session(br):  # a live IB Gateway login while the add-on is set to paper
         pin.check(b.get("pin"))
     if limits.on():
-        ref = req.limit_price or req.stop_price or b.get("ref") or (
-            (quotes([req.symbol]).get(req.symbol) or {}).get("last") if not req.is_option else None)
-        over = limits.problem(req, ref, _held_qty(br.name, req.symbol))
+        over = limits.problem(req, _limit_unit(req, b) if config.MAX_ORDER_VALUE else None,
+                              _held_qty(br.name, req.symbol))
         if over:
             raise ValueError(over)
     oid = br.submit_order(req)
@@ -1651,6 +1686,7 @@ app = Starlette(
     routes=[Route("/", index), Route("/api/ask", ask_endpoint, methods=["POST"]),
             *[Route(f"/api/{path}", api(fn), methods=["GET", "POST"]) for path, fn in ROUTES.items()],
             Mount("/static", StaticFiles(directory=STATIC), name="static")],
+    middleware=[Middleware(access.Guard)],  # every page, API route and static file: see web/access.py
     lifespan=lifespan,
 )
 
@@ -1659,4 +1695,5 @@ if __name__ == "__main__":
     import uvicorn
 
     port = int(os.getenv("PORT", "8501"))
-    uvicorn.run(app, host=os.getenv("HOST", "127.0.0.1"), port=port, log_level="warning")
+    # proxy_headers off: the caller's address must be the real one, not what an X-Forwarded-For header claims.
+    uvicorn.run(app, host=os.getenv("HOST", "127.0.0.1"), port=port, log_level="warning", proxy_headers=False)
