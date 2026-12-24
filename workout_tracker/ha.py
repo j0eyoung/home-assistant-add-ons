@@ -138,7 +138,8 @@ def panel_url():
 
 def direct_address():
     """This add-on's own address on the home network (host IP plus the published port), for the phone's home screen.
-    {"url", "port", "host"}; url is None when the port isn't published in the add-on's Network settings."""
+    {"url", "port", "host"}; url is None when the port isn't published in the add-on's Network settings. The port
+    asks for the access key (access.py), so api.py adds the key to these addresses before the page shows them."""
     port, host = None, None
     try:
         net = (_call("GET", f"{SUPERVISOR}/addons/self/info") or {}).get("data", {}).get("network") or {}

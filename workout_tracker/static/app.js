@@ -2156,11 +2156,12 @@ function installCard() {
     <p class="sub" style="margin:0 0 8px">Gives you a Workouts icon on your phone that opens full screen, straight to Today, without the Home Assistant frame.</p>
     <ol class="steps">
       <li>On your phone, on home Wi-Fi, open <a href="${esc(a.url)}" target="_blank" rel="noopener">${esc(a.url)}</a>
-        <button type="button" class="btn link small" data-act="copy" data-v="${esc(a.url)}">Copy</button>${a.fallback ? `<br><span class="small muted">If that doesn't open, try ${esc(a.fallback)}</span>` : ""}</li>
+        <button type="button" class="btn link small" data-act="copy" data-v="${esc(a.url)}">Copy</button>
+        <br><span class="small muted">This link signs your phone in, so don't share it.</span>${a.fallback ? `<br><span class="small muted">If that doesn't open, try ${esc(a.fallback)}</span>` : ""}</li>
       <li><strong>iPhone (Safari):</strong> Share ⬆️ › Add to Home Screen.<br><strong>Android (Chrome):</strong> ⋮ › Add to Home screen.</li>
     </ol>
-    <p class="small muted">It works at home or over a VPN to home. Away from home, use the Home Assistant app as usual. This address has no login of its own,
-      so anyone on your home Wi-Fi could open it (that's already true with the port published). On Android, Chrome may keep its address bar on a plain http address.</p>
+    <p class="small muted">It works at home or over a VPN to home. Away from home, use the Home Assistant app as usual.
+      On Android, Chrome may keep its address bar on a plain http address.</p>
   </div>`;
 }
 

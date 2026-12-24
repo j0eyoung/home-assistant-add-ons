@@ -6,7 +6,10 @@ Run from the add-on folder:   python -m pytest tests -q -p no:cacheprovider
 Nothing touches Home Assistant, Garmin, the network or the real database: every path the add-on keeps files in is
 pointed at a scratch folder before the backend is imported, each test gets its own copy of a database built once per
 run (the exercise library takes a few seconds to build), the clock is fixed and urlopen is blocked. Scratch goes to
-~/.claude/scratchpad/workout-tracker-tests, never the Temp folder."""
+~/.claude/scratchpad/workout-tracker-tests, never the Temp folder.
+
+The `client` fixture calls as this machine itself (127.0.0.1), which access.py lets do everything. test_access.py makes
+its own clients to call from other addresses."""
 import datetime
 import os
 import pathlib
@@ -29,6 +32,7 @@ os.environ.update({
     "LIBRARY_CACHE_DIR": str(RUN / "sources"), "MEDIA_CACHE_DIR": str(RUN / "media"),
     "POSE_PHOTO_DIR": str(RUN / "poses"), "VOICE_DIR": str(RUN / "voices"), "TTS_CACHE_DIR": str(RUN / "tts"),
     "GARMIN_TOKEN_PATH": str(RUN / "no-garmin-tokens.json"), "CLAUDE_CONFIG_DIR": str(RUN / "claude"),
+    "ACCESS_KEY_PATH": str(RUN / "access_key"),
     "TZ": "America/Denver",
 })
 for name in ("SUPERVISOR_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN"):
@@ -49,6 +53,7 @@ _real_urlopen = urllib.request.urlopen
 urllib.request.urlopen = _offline    # the library's downloadable sources are skipped: it builds from the two shipped files
 db.init_db()     # builds the exercise library once into the template database
 urllib.request.urlopen = _real_urlopen
+import access    # noqa: E402
 import api       # noqa: E402
 import garmin_sync  # noqa: E402
 import history   # noqa: E402
@@ -73,7 +78,8 @@ def pytest_sessionfinish(session, exitstatus):
 
 @pytest.fixture(autouse=True)
 def isolated(monkeypatch, tmp_path):
-    """A fresh database and settings file, a fixed clock (7:30 am on 2026-11-30, Denver), Garmin not connected."""
+    """A fresh database and settings file, a fixed clock (7:30 am on 2026-11-30, Denver), Garmin not connected, and
+    no access key yet (no access_key option, none made)."""
     path = tmp_path / "workout.db"
     shutil.copyfile(os.environ["DB_PATH"], path)
     for mod in list(sys.modules.values()):
@@ -81,6 +87,9 @@ def isolated(monkeypatch, tmp_path):
             monkeypatch.setattr(mod, "DB_PATH", str(path))
     monkeypatch.setattr(library, "SETTINGS_PATH", str(tmp_path / "settings.json"))
     monkeypatch.setattr(garmin_sync, "TOKEN_PATH", str(tmp_path / "no-garmin-tokens.json"))
+    monkeypatch.setattr(access, "KEY_PATH", str(tmp_path / "access_key"))
+    monkeypatch.setattr(access, "OPTIONS_PATH", str(tmp_path / "options.json"))
+    monkeypatch.setitem(access._key, "value", None)
     monkeypatch.setattr(history, "local_now", lambda: NOW)
 
     def no_network(*a, **k):
@@ -92,7 +101,9 @@ def isolated(monkeypatch, tmp_path):
 
 @pytest.fixture
 def client():
-    return TestClient(api.app)        # no "with": the startup loops (Garmin, Home Assistant) don't run
+    # no "with": the startup loops (Garmin, Home Assistant) don't run. Without an address TestClient calls as
+    # "testclient", which access.py treats as a stranger.
+    return TestClient(api.app, client=("127.0.0.1", 50000))
 
 
 @pytest.fixture

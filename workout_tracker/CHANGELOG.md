@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.18.0 - The Port Needs a Key
+
+### 🌟 Features
+* **The add-on's own port (8501) is no longer open to everything on your home network.** Before, any device on your Wi-Fi and every other add-on could read your workouts and health records, and change or delete them, with no sign-in. Now only a few things get through without the add-on's access key, and everything else is turned away. What changes for each way of using it:
+  * **Workouts inside Home Assistant:** nothing. It works as before.
+  * **The home-screen app on your phone:** sign it in once. After this update the app shows "This device isn't signed in yet". Open Workouts in Home Assistant, go to Records › Settings › Install as an app, copy the link shown there and paste it into the box on that page (or open the link on your phone). The phone then stays signed in for as long as you keep using the app, and the app works as before. The link carries the key, so don't share it.
+  * **Daily Briefing and Claude Terminal:** nothing, as long as they call this add-on by its add-on hostname (`c0a16a5a-ai-workout:8501`), which Daily Briefing does. Other add-ons can still read today's workout (`/workout/today`) and the week (`/api/week`) and log scores (`/workout/log`), but only those three. A call that goes through `homeassistant.local:8501` or your Home Assistant's IP address looks like any device on your network and now needs the key: switch it to the hostname, or send the key.
+  * **Peloton ride uploads:** nothing. A ride can still be sent to `/api/peloton/rides` or `/api/peloton/rides/csv` without a key. Reading rides back, or hiding one, needs the key.
+  * **Anything else that calls the port** (a script, an automation, a browser on your PC): it now needs the key, sent as `Authorization: Bearer <key>`, with the key you set as `access_key`. A browser can open the link from Settings › Install as an app instead.
+* **New `access_key` option** in the Configuration tab, at least 16 characters. Leave it blank and the add-on makes its own key the first time one is needed and keeps it with its private data. Changing the key signs installed phones out until they use the new link.
+
+### 🔧 Improvements
+* A ride upload over 10 MB is turned away as it arrives instead of being read in full first.
+* The Network section of the Configuration tab now says what the port is for and what it needs.
+
 ## 0.17.1 - Scores in the Same Order
 
 ### 🔧 Improvements
