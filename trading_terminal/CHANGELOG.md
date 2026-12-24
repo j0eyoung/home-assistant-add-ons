@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.7.0 - Only You Can Reach It
+
+### 🌟 Features
+* **The terminal now answers Home Assistant and nobody else.** Until now the add-on trusted every caller: any other add-on could read your account, orders and journal, place paper orders, cancel live ones and use your Claude sign-in, and so could any device on your network once the direct port was opened. Now only the page in the Home Assistant sidebar gets in. Nothing changes if that is how you open it.
+* **The direct port needs a key.** New `access_key` option on the Configuration tab (at least 16 characters). With it set, open `http://<address>:8501/?key=<key>` once in a browser and that browser stays signed in for 30 days; a program sends `Authorization: Bearer <key>`. Left empty, the direct port answers nobody.
+
+### 🔧 Improvements
+* **`max_order_value` checks against the terminal's own quote.** It used to take the price the page sent, which could belong to the symbol you were looking at a moment earlier. A buy limit is still valued at its own price; every other order is valued at the higher of the quote and its own price. A market order for shares with no quote available is refused while the limit is on. Option orders are valued as before.
+* An order with a side, order type or time in force the terminal doesn't offer is refused, and so is a quantity or price that isn't a real number.
+
+### 🐞 Fixes
+* **The classic screens are reachable through Home Assistant only.** With `ui: classic` the direct port and other add-ons used to reach them with no login. The direct port does not serve the classic screens any more, with or without a key.
+
 ## 0.6.3 - Claude Opus 5.6
 
 ### 🔧 Improvements

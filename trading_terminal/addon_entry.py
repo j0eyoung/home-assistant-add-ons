@@ -36,7 +36,8 @@ os.environ["TERMINAL_MCP_URL"] = f"http://127.0.0.1:{TOOLS_PORT}/mcp"
 
 port = os.getenv("PORT", "8501")
 if os.getenv("UI", "new").lower() != "classic":
-    # The fast web terminal (web/server.py). Home Assistant's ingress proxy handles the login in front of it.
+    # The fast web terminal (web/server.py). Home Assistant's ingress proxy handles the login in front of it;
+    # web/access.py refuses every other caller unless it has the access_key.
     os.environ["HOST"] = "0.0.0.0"
     os.execvp(sys.executable, [sys.executable, "-m", "web.server"])
 # The classic screens ask for the same trade PIN; reset_trade_pin clears it here (the web terminal does it at start-up).
@@ -44,11 +45,17 @@ from terminal import pin  # noqa: E402
 
 if pin.reset_if_asked():
     print("[classic] trade PIN cleared (reset_trade_pin is on: turn it off again on the Configuration tab)", flush=True)
-os.execvp(sys.executable, [
+# Streamlit can't check who is calling, so it listens inside this container only and web/gate.py takes the
+# add-on's port in its place, passing Home Assistant's ingress proxy through and nobody else.
+from web import gate  # noqa: E402
+
+inner = os.getenv("CLASSIC_PORT", "8502")
+classic = subprocess.Popen([
     sys.executable, "-m", "streamlit", "run", "app.py",
-    "--server.address=0.0.0.0", f"--server.port={port}", "--server.headless=true",
+    "--server.address=127.0.0.1", f"--server.port={inner}", "--server.headless=true",
     # Home Assistant's ingress proxy sits in front of the app and handles the login, so the
     # browser never talks to Streamlit directly; these checks would reject the proxied requests.
     "--server.enableCORS=false", "--server.enableXsrfProtection=false",
     "--browser.gatherUsageStats=false",
 ])
+sys.exit(gate.run(int(port), int(inner), classic))

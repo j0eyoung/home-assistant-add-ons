@@ -189,7 +189,8 @@ def feature_checks(client, check):
 def main() -> int:
     fast = "--fast" in sys.argv
     tmp = scratch_files()
-    client = TestClient(server.app, raise_server_exceptions=False)  # no `with`: start-up jobs stay off
+    # no `with`: start-up jobs stay off. Called as this computer itself, which web/access.py lets in without a key.
+    client = TestClient(server.app, raise_server_exceptions=False, client=("127.0.0.1", 50000))
     fails, rows = [], []
 
     def check(name, ok_, took, note=""):
