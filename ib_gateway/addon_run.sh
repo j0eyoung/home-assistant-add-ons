@@ -41,10 +41,22 @@ export TIME_ZONE="$(opt time_zone)"
 export TZ="$TIME_ZONE"
 export HOME=/home/ibgateway
 
+# Who may connect to the API ports; api_gate.sh checks every connection against this. An install from before the
+# option existed has no list at all and gets the Trading Terminal add-on only. An empty list means nobody.
+clients=""
+while IFS= read -r c; do
+    if [[ "$c" =~ ^[A-Za-z0-9._/-]+$ ]]; then
+        clients+="${clients:+ }$c"
+    elif [ -n "$c" ]; then
+        echo "[ib_gateway] Ignoring allowed_clients entry '$c': use an add-on hostname, an address, or a range like 192.168.1.0/24." >&2
+    fi
+done < <(jq -r '(.allowed_clients // ["c0a16a5a-trading-terminal"])[] | tostring' "$OPTS")
+export API_ALLOWED_CLIENTS="$clients"
+
 case "$MODE" in
     paper) ports="paper on port 4004" ;;
     live)  ports="live on port 4003" ;;
     both)  ports="paper on port 4004, live on port 4003" ;;
 esac
-echo "[ib_gateway] Starting IB Gateway: $ports."
+echo "[ib_gateway] Starting IB Gateway: $ports. API open to: ${clients:-nobody}."
 exec setpriv --reuid=1000 --regid=1000 --init-groups /home/ibgateway/scripts/run.sh
