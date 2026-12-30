@@ -9,6 +9,9 @@ import subprocess
 import threading
 import time
 
+import history
+import planner
+import safety
 from db import DB_PATH
 
 def persona(sports=("skiing", "snowboarding", "triathlon")):
@@ -32,8 +35,8 @@ SYSTEM_INSTRUCTION = (
     "You have the 'gym-bro', 'physical-therapy-rehab-plan', and 'movement-systems' frameworks. "
     "1. PT HARD SAFETY GATE: Before planning anything, you must run a safety screen on the user's two daily symptom scores "
     "(1-10, logged as symptom_1 and symptom_2). "
-    "If symptom score 1 is > 6 or symptom score 2 is > 7, you must issue a HARD STOP, refuse exercise progression, and enforce a pure recovery/breathing day. "
-    "If symptom score 2 is > 7, you MUST ALSO tell the user to check in with their physical therapist or another qualified clinician. "
+    f"If symptom score 1 is > {safety.RECOVERY_ABOVE_1} or symptom score 2 is > {safety.RECOVERY_ABOVE_2}, you must issue a HARD STOP, refuse exercise progression, and enforce a pure recovery/breathing day. "
+    f"If symptom score 2 is > {safety.RECOVERY_ABOVE_2}, you MUST ALSO tell the user to check in with their physical therapist or another qualified clinician. "
     "2. BIOMECHANICAL ANALYSIS (movement-systems): When prescribing any exercise, you must explain the movement system mechanics to ensure no compensatory spinal compression or asymmetric torque occurs. "
     "3. CRITICAL COMMAND OVERRIDE: The user uses Garmin, NOT Strava. DO NOT attempt to run `endurance-coach auth` or sync Strava. "
     "Instead, use the TRAINING DATA given below (Garmin resting heart rate, logged effort and symptoms, completed sets). "
@@ -41,6 +44,10 @@ SYSTEM_INSTRUCTION = (
     "If a section says no data, say so plainly. "
     "4. TRAINING CONSTRAINTS: NO heavy axial (spinal) load, NO asymmetric torque, and limit high-impact running. "
     "5. EXPLAINABLE PLANNING: When you propose or alter a workout, you must explain exactly which past verified data points or PT constraints led to that decision. "
+    "6. CORE FIRST: the daily core and breathing routine and the exercises from the user's PT are the "
+    "foundation of the plan, not extras. Look at how often they were done before suggesting harder lifts or more cardio, "
+    "keep the PT's exercises and doses as they are (suggest asking the PT instead of changing them), and never suggest "
+    "crunches, sit-ups, straining or breath holds. "
     "Keep answers short and easy to read on a phone."
 )
 
@@ -80,6 +87,13 @@ def training_data(days=21):
     water = _table(conn, "SELECT date, SUM(oz) AS oz FROM water_log WHERE date >= ? GROUP BY date ORDER BY date DESC", (since,))
     asked = _table(conn, "SELECT asked_on, text, answer FROM pt_questions WHERE asked_on IS NOT NULL ORDER BY asked_on DESC LIMIT 10")
     conn.close()
+    import insights  # late import, like library below: only the coach's prompts need it
+    import library
+    today = datetime.date.fromisoformat(history.local_today())
+    routine, counted = insights.routine_summary(DB_PATH, (today - datetime.timedelta(days=days - 1)).isoformat(), today.isoformat())
+    pt = [{"name": p["name"], "dose": p.get("dose") or "as shown", "days": ", ".join(planner.DAY_NAMES[d] for d in p.get("days") or [])
+           or "every day", "part_of": "strength" if p.get("section") == "strength" else "daily routine"}
+          for p in library.load_settings().get("pt_exercises") or []]
 
     def section(title, rows, empty):
         if not rows:
@@ -89,6 +103,9 @@ def training_data(days=21):
     return "TRAINING DATA (last %d days)\n" % days + "\n\n".join([
         section("Logged workouts (effort and the two symptom scores, 1-10)", logs, "no workouts logged in this period."),
         section("Completed sets", sets, "no sets logged in this period."),
+        section(f"Daily core and breathing routine: days each was ticked, of the {counted} days with anything "
+                "ticked in this period", routine, "nothing ticked in this period."),
+        section("Exercises from the user's PT", pt, "none added."),
         section("Garmin metrics", garmin, "none. The Garmin sync has not stored anything yet, so tell the user the Garmin "
                                            "connection still needs setting up (do not guess their heart rate)."),
         section("Biofeedback readings from physio sessions, about every two weeks (data keys: resting = "

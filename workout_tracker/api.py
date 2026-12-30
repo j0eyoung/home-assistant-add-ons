@@ -38,6 +38,7 @@ import planedit
 import planner
 import progression
 import readiness
+import safety
 import tts
 import wellness
 from db import DB_PATH, get_last_log
@@ -46,7 +47,7 @@ from engine import WorkoutEngine
 from exercises import GUIDES
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-VERSION = "0.18.0"
+VERSION = "0.19.0"
 
 app = FastAPI(title="AI Workout Tracker")
 app.add_middleware(access.Gate)     # the only middleware, so it sees every request before anything else
@@ -142,6 +143,17 @@ def pt_for_day(d):
     return [p for p in pt_exercises() if not p.get("days") or d.weekday() in p["days"]]
 
 
+# Core work, recognised by its name
+_CORE_WORK = re.compile(r"\bcore\b|\bt[v]?as?\b|transvers|pelvic|kegel|dead ?bug|bird[- ]?dog|pallof|heel slide|"
+                        r"\bbridges?\b|\babs?\b|abdom|brac(?:e|ing)\b|leaky|canister", re.I)
+
+
+def pt_core(d, resting=()):
+    """Core exercises from the PT that go with strength on this date."""
+    return [p for p in pt_for_day(d) if p.get("section") == "strength" and p["name"] not in resting
+            and _CORE_WORK.search(p["name"])]
+
+
 def how_to(name, why=None):
     """Dose, pictures and steps for an exercise in today's plan."""
     pt = next((p for p in pt_exercises() if p["name"] == name), None)
@@ -177,12 +189,16 @@ def selected_sports():
 
 
 def current_log(date_iso=None):
-    """The last logged workout's numbers, with this morning's check-in laid over them for today."""
-    last = dict(get_last_log())
-    if date_iso in (None, history.local_today()):
-        ck = history.get_checkin(DB_PATH)
-        if ck:
-            last["kidney_flank_pain"], last["pelvic_floor_tightness"] = ck["kidney"], ck["pelvic_floor"]
+    """The last logged workout's numbers, with the newest scores: that day's own check-in if there is one, otherwise
+    whichever is the more recent day, the last workout or the last check-in. `scored_on` says which day that was.
+    For the days ahead (the Week tab) it is the last workout, as before: this morning's check-in is about today."""
+    today = history.local_today()
+    day = date_iso or today
+    last = dict(get_last_log(day))
+    last["scored_on"] = last["date"]
+    ck = history.latest_checkin(DB_PATH, day) if day <= today else None
+    if ck and (ck["date"] == day or ck["date"] > (last["date"] or "")):
+        last.update(kidney_flank_pain=ck["kidney"], pelvic_floor_tightness=ck["pelvic_floor"], scored_on=ck["date"])
     return last
 
 
@@ -247,31 +263,31 @@ def _generate(date_iso):
     w = engine.generate_next_workout(
         current_log(date_iso), today=d, library=entries, equipment=library.selected_equipment(),
         goals=goals, focus=focus, cardio_type=day["cardio_type"], theme=day["theme"],
-        season_phase=day.get("season_phase"))
+        season_phase=day.get("season_phase"), machines=readiness.status(), lifts_from=planner.lifts_from(d),
+        last_cardio=lambda kind: history.last_cardio(DB_PATH, kind, date_iso, engine_mod.LAYOFF_DAYS),
+        pt_core=len(pt_core(d, resting)))
     if gsig["level"] == "lighter" and w.get("cardio_type") != "recovery":
         # Garmin says go lighter: one fewer extra and about a quarter less cardio
-        if w.get("accessories"):
-            last = w["accessories"].pop()
-            if last["name"] in w["strength"]:
-                w["strength"].remove(last["name"])
+        engine_mod.drop_an_extra(w)
         if w.get("cardio_minutes"):
             w = planedit.apply(w, [{"op": "cardio", "type": w["cardio_type"],
                                     "minutes": max(10, int(w["cardio_minutes"] * 0.75 / 5) * 5),
                                     "why": "lighter day from your Garmin data"}])
-    # Your PT's exercises for this weekday: daily ones join the non-negotiables, the rest go with strength
+    # Your PT's exercises for this weekday: daily ones join the non-negotiables, the rest go with strength, right after
+    # the two base core moves so they come before the lifts
+    at = sum(1 for n in w["strength"] if n in engine_mod.BASE_CORE) or len(w["strength"])
     for p in pt_for_day(d):
         if p.get("section") == "strength":
             if p["name"] not in w["strength"]:
-                w["strength"] = w["strength"] + [p["name"]]
+                w["strength"] = w["strength"][:at] + [p["name"]] + w["strength"][at:]
+                at += 1
         elif p["name"] not in w["warmup"]:
             w["warmup"] = w["warmup"] + [p["name"]]
     if resting:   # the fixed exercises (wall sits and so on) sit out too
         w["strength"] = [n for n in w["strength"] if n not in resting]
         w["accessories"] = [a for a in w.get("accessories", []) if a["name"] not in resting]
-    if day["phase"] == "Easy week" and day["focus"] == "strength" and w.get("accessories"):
-        last = w["accessories"].pop()          # easy week: one fewer extra
-        if last["name"] in w["strength"]:
-            w["strength"].remove(last["name"])
+    if day["phase"] == "Easy week" and day["focus"] == "strength":
+        engine_mod.drop_an_extra(w)
     if day.get("cardio_minutes") and w.get("cardio_type") != "recovery":
         # minutes the coach put in the week: never more than 10 above what progression allows
         minutes = min(int(day["cardio_minutes"]), (w.get("cardio_minutes") or 0) + 10)
@@ -279,9 +295,17 @@ def _generate(date_iso):
     return w
 
 
+def workout_on(date_iso):
+    """A date's workout with the changes approved for it. On a recovery day only the gentle ones still apply."""
+    w = _generate(date_iso)
+    changes = planedit.overrides_for(date_iso)
+    if w.get("cardio_type") == "recovery":
+        changes = planedit.fits_recovery(changes, get_library()["by_name"])
+    return planedit.apply(w, changes)
+
+
 def todays_workout():
-    today = history.local_today()
-    return planedit.apply(_generate(today), planedit.overrides_for(today))
+    return workout_on(history.local_today())
 
 
 # --- Draft rows: the page uses {exercise, set, weight, reps, done}; 0.2.x drafts used table headers ---
@@ -313,9 +337,13 @@ def with_progress(card, last, phase):
                             "Go lighter today, and tap 'Bothered me' again if it still does.")
     date, sets = history.last_session(DB_PATH, card["name"])
     suggest = progression.suggest_hold if card.get("hold") else progression.suggest
-    card["progress"] = suggest(date, sets, phase, last.get("rpe"), last.get("kidney_flank_pain"),
-                               last.get("pelvic_floor_tightness"), equipment=card.get("equipment"),
-                               dose=card.get("dose"), bothered=card["name"] in back)
+    if card.get("pt"):
+        card["progress"] = progression.pt_dose(date, sets, card.get("dose"), bothered=card["name"] in back,
+                                               hold_secs=card["hold_secs"] if card.get("hold") else None)
+    else:
+        card["progress"] = suggest(date, sets, phase, last.get("rpe"), last.get("kidney_flank_pain"),
+                                   last.get("pelvic_floor_tightness"), equipment=card.get("equipment"),
+                                   dose=card.get("dose"), bothered=card["name"] in back)
     if card["progress"]:
         card["progress"]["sets"] = sets                   # last time's sets, for "Same as last time"
     if card.get("hold") and card["progress"]:
@@ -451,9 +479,7 @@ OFFLINE_DAYS = 3     # a workout saved on the phone offline is still accepted th
 
 
 def _workout_for(day):
-    if day == history.local_today():
-        return todays_workout()
-    return planedit.apply(_generate(day), planedit.overrides_for(day))
+    return workout_on(day)
 
 
 def _garmin_cardio(w, ids, day):
@@ -651,8 +677,7 @@ def pt_visit_report(days: int = 30):
     """Everything to show the PT at a visit, for the last 14 to 90 days."""
     today = datetime.date.fromisoformat(history.local_today())
     days = max(7, min(days, 90))
-    warmups = engine_mod.DAILY_WARMUP + [p["name"] for p in pt_exercises() if p.get("section") != "strength"]
-    r = insights.pt_report(DB_PATH, days, today, selected_sports(), list(dict.fromkeys(warmups)),
+    r = insights.pt_report(DB_PATH, days, today, selected_sports(), insights.routine_names(),
                            lambda n: bool(how_to(n).get("hold")))
     water = [d for d in wellness.water_days(DB_PATH, days, today) if d["oz"]]
     q = wellness.questions(DB_PATH)
@@ -1016,7 +1041,7 @@ def apply_changes(p: PlanChanges):
     """The user approved the coach's changes. Checked again here, so only valid ones are ever saved."""
     lib = get_library()
     today = history.local_today()
-    plan = planedit.apply(_generate(today), planedit.overrides_for(today))
+    plan = workout_on(today)
     ops, pause_rejects = _drop_paused(p.changes)
     day_ops = [c for c in ops if c.get("op") == "day"]
     allowed, rejected = planedit.validate({"changes": [c for c in ops if c.get("op") != "day"]}, plan,
@@ -1091,7 +1116,7 @@ def add_second_session(s: SecondSession):
     lib = get_library()
     equipment = library.selected_equipment()
     today = datetime.date.fromisoformat(history.local_today())
-    plan = planedit.apply(_generate(today.isoformat()), planedit.overrides_for(today.isoformat()))
+    plan = workout_on(today.isoformat())
     last = current_log(today.isoformat())
     pf = last.get("pelvic_floor_tightness") or 1
     recovery = plan.get("cardio_type") == "recovery"
@@ -1102,8 +1127,11 @@ def add_second_session(s: SecondSession):
 
     changes = []
     if s.kind == "cardio":
-        ctype = "swim" if ("triathlon" in selected_sports() and pf >= 7) else ("walk" if recovery or pf >= 7 else "bike")
-        changes.append({"op": "extra_cardio", "type": ctype, "minutes": max(5, min(s.minutes, 30)), "why": "easy, later in the day"})
+        machines = readiness.status()
+        bike = not recovery and safety.cardio_ok("bike", pf, machines)     # not while the Peloton is locked
+        ctype = "swim" if ("triathlon" in selected_sports() and pf >= 7) else ("bike" if bike else "walk")
+        longest = min(30, machines["bike"]["minutes"]) if ctype == "bike" else 30
+        changes.append({"op": "extra_cardio", "type": ctype, "minutes": max(5, min(s.minutes, longest)), "why": "easy, later in the day"})
     else:
         if s.kind == "strength":
             used = planner.day_plan(today, selected_sports()).get("theme")
@@ -1119,7 +1147,8 @@ def add_second_session(s: SecondSession):
         resting = paused()
         picks = engine_mod.pick_accessories([e for e in lib["entries"] if e["name"] not in resting],
                                             set(equipment) | {"bodyweight"}, today, recovery,
-                                            set(plan["strength"]), selected_sports(), slots=slots, seed="session2")
+                                            set(plan["strength"]), selected_sports(), slots=slots, seed="session2",
+                                            lifts_from=planner.lifts_from(today))
         changes = [{"op": "add", "name": p["name"], "why": f"second session, {label}"} for p in picks]
     allowed, rejected = planedit.validate({"changes": changes}, plan, lib["by_name"], equipment)
     if allowed:
@@ -1141,7 +1170,7 @@ def swap_exercise(s: SwapRequest):
     """A different safe exercise for the same muscle group, for today only."""
     lib = get_library()
     today = history.local_today()
-    plan = planedit.apply(_generate(today), planedit.overrides_for(today))
+    plan = workout_on(today)
     if s.name not in plan["strength"]:
         raise HTTPException(404, "That exercise isn't in today's plan.")
     entry = lib["by_name"].get(s.name)
@@ -1151,9 +1180,7 @@ def swap_exercise(s: SwapRequest):
     resting = paused()
     pool = [e for e in lib["entries"] if e["safe"] and goal in e["goal_tags"] and e["equipment"] in equipment
             and e["name"] not in plan["strength"] and e["name"] not in resting and e["name"] != s.name]
-    if goal == "core":
-        pool = [e for e in pool if e["level"] == "beginner"] or pool   # stay gentle with the deep core
-    pool = [e for e in pool if e["images"] and e["instructions"]] or pool
+    pool = engine_mod.slot_options(pool, goal)      # the same kinds of moves the plan picks from
     if not pool:
         return {"ok": False, "message": "No other safe exercise for that muscle group with your equipment."}
     pick = random.choice(pool)
@@ -1426,8 +1453,22 @@ def peloton_ignore(a: ActivityIds):
 
 # --- Home Assistant: sensors and the morning reminder --------------------------------------------------------------
 
+TOLD_TO_RECOVER_DAYS = 3     # after this long without new scores, an empty day is just an empty day
+
+
+def _told_to_recover(d):
+    """Did the app make this past day a recovery day, from the user's scores or (when that is on) their Garmin?"""
+    last = current_log(d.isoformat())
+    if last["scored_on"] and safety.recovery_needed(last["kidney_flank_pain"], last["pelvic_floor_tightness"]) \
+            and (d - datetime.date.fromisoformat(last["scored_on"])).days <= TOLD_TO_RECOVER_DAYS:
+        return True
+    return bool(library.load_settings().get("garmin_adjust")) and \
+        garmin_sync.recovery_signal(d.isoformat())["level"] == "recovery"
+
+
 def streak():
-    """Days in a row with a logged workout. Planned rest days don't break it; today counts once it's logged."""
+    """Days in a row with a logged workout; today counts once it's logged. Resting when the plan says so doesn't break
+    it (or add to it): a rest or recovery day in the week, or a day the app turned into recovery."""
     logged = {w["date"] for w in history.get_history(DB_PATH, 400)}
     d = datetime.date.fromisoformat(history.local_today())
     if d.isoformat() not in logged:
@@ -1436,7 +1477,7 @@ def streak():
     for _ in range(365):
         if d.isoformat() in logged:
             n += 1
-        elif planner.day_plan(d, selected_sports())["focus"] != "rest":
+        elif planner.day_plan(d, selected_sports())["focus"] not in ("rest", "recovery") and not _told_to_recover(d):
             break
         d -= datetime.timedelta(days=1)
     return n

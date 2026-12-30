@@ -8,6 +8,7 @@ import os
 import random
 
 import library
+import safety
 
 PHOTO_SOURCE = "Yoga Posture Dataset (Kaggle, CC0)"
 
@@ -617,7 +618,7 @@ def cooldown(kidney=0, pelvic_floor=0, minutes=8, focus="strength", day=None, eq
     recovery and rest days. Rest and breathing only when symptoms are high."""
     c = cards()
     rng = random.Random(str(day or datetime.date.today()))
-    high = (kidney or 0) > 6 or (pelvic_floor or 0) > 7
+    high = safety.recovery_needed(kidney, pelvic_floor)
     breathing = _breathing(c)
     yoga = [y for y in c["yoga"] if y["cooldown"]]
 
@@ -662,7 +663,7 @@ def cooldown(kidney=0, pelvic_floor=0, minutes=8, focus="strength", day=None, eq
 
 
 def cooldown_note(kidney=0, pelvic_floor=0, focus="strength", cards_=None):
-    if (kidney or 0) > 6 or (pelvic_floor or 0) > 7:
+    if safety.recovery_needed(kidney, pelvic_floor):
         return "Symptoms were high last time, so this is rest and breathing only."
     names = [c["name"] for c in (cards_ or [])]
     extra = " The vibration board or inversion table is included today (low setting, short)." if any(

@@ -86,6 +86,17 @@ def block_week(date):
     return (i, weeks[i]) if 0 <= i < len(weeks) else None
 
 
+def lifts_from(date):
+    """The Monday the current four weeks began: the lifts and core moves picked then stay until the next four weeks,
+    so they come back every week and can progress. A coach's 4-week plan starts its own."""
+    if block_week(date):
+        return library.load_settings()["block"]["start"]
+    start = monday(date)
+    while phase(start) != PHASES[0] and not block_week(start - datetime.timedelta(days=7)):
+        start -= datetime.timedelta(days=7)
+    return start.isoformat()
+
+
 def save_block(b):
     library.save_settings({"block": b})
 

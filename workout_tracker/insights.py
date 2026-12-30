@@ -9,6 +9,7 @@ import sqlite3
 import history
 import library
 import planner
+from engine import DAILY_WARMUP
 
 # --- Personal records ------------------------------------------------------------------------------------------------
 
@@ -167,6 +168,30 @@ def lifts(db_path, since_iso, is_hold):
     return sorted(out, key=lambda x: (-x["sessions"], x["exercise"]))[:30]
 
 
+def routine_names():
+    """The daily core and breathing routine: the app's own, then the daily ones from the user's PT."""
+    pt = [p["name"] for p in library.load_settings().get("pt_exercises") or [] if p.get("section") != "strength"]
+    return list(dict.fromkeys(DAILY_WARMUP + pt))
+
+
+def routine_summary(db_path, since_iso, until_iso, names=None):
+    """([{"name", "done", "of"}], days counted): how often each part of the daily routine got done. Every day with
+    something ticked counts, also a rest day with no workout. A PT exercise counts from the first day it was there."""
+    names = names or routine_names()
+    ticks = history.routine_ticks(db_path, since_iso, until_iso)
+    days = {d: t for d, t in ticks.items() if t["listed"] or t["done"] & set(names)}
+    first = {n: min((d for d, t in days.items() if n in t["done"] | (t["listed"] or set())), default=None) for n in names}
+
+    def listed(n, d, t):
+        if t["listed"] is not None:
+            return n in t["listed"] or n in t["done"]
+        return n in DAILY_WARMUP or (first[n] is not None and d >= first[n])
+
+    out = [{"name": n, "done": sum(1 for t in days.values() if n in t["done"]),
+            "of": sum(1 for d, t in days.items() if listed(n, d, t))} for n in names]
+    return [r for r in out if r["of"]], len(days)
+
+
 def pt_report(db_path, days, today, goals, warmup_names, is_hold):
     since = today - datetime.timedelta(days=days - 1)
     s_iso = since.isoformat()
@@ -181,11 +206,7 @@ def pt_report(db_path, days, today, goals, warmup_names, is_hold):
                 planned += 1
         except Exception:
             pass
-    tracked = [w for w in main if "warmup_done" in (w.get("workout") or {})]
-    # out of the workouts where it was on the list (a PT exercise added last week only counts from then)
-    routine = [{"name": n, "done": sum(1 for w in tracked if n in w["workout"]["warmup_done"]),
-                "of": sum(1 for w in tracked if n in (w["workout"].get("warmup") or warmup_names))} for n in warmup_names]
-    routine = [r for r in routine if r["of"]]
+    routine, routine_days = routine_summary(db_path, s_iso, today.isoformat(), warmup_names)
     conn = sqlite3.connect(db_path)
     try:
         checkins = conn.execute("SELECT COUNT(*) FROM daily_checkins WHERE date >= ?", (s_iso,)).fetchone()[0]
@@ -202,7 +223,7 @@ def pt_report(db_path, days, today, goals, warmup_names, is_hold):
         "days": days, "from": s_iso, "to": today.isoformat(),
         "workouts": len(done_dates), "planned": planned, "second_sessions": len(logs) - len(main),
         "snow_days": sum(1 for w in main if (w.get("workout") or {}).get("type") == "snow"),
-        "checkins": checkins, "routine": routine, "routine_days": len(tracked),
+        "checkins": checkins, "routine": routine, "routine_days": routine_days,
         "trends": trends(db_path, days, today, goals), "lifts": lifts(db_path, s_iso, is_hold),
         "bothered": bothered, "notes": notes, "pt_exercises": settings.get("pt_exercises") or [],
         "prs": [dict(p, date=w["date"]) for w in main for p in (w.get("workout") or {}).get("prs", [])],

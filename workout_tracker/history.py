@@ -125,6 +125,18 @@ def get_checkin(db_path, date=None):
     return {"kidney": row[0], "pelvic_floor": row[1]} if row else None
 
 
+def latest_checkin(db_path, on=None):
+    """The newest morning check-in up to a date: {"date", "kidney", "pelvic_floor"}, or None."""
+    conn = sqlite3.connect(db_path)
+    try:
+        row = conn.execute("SELECT date, kidney, pelvic_floor FROM daily_checkins WHERE date <= ? ORDER BY date DESC LIMIT 1",
+                           (on or local_today(),)).fetchone()
+    except sqlite3.OperationalError:
+        row = None
+    conn.close()
+    return {"date": row[0], "kidney": row[1], "pelvic_floor": row[2]} if row else None
+
+
 def local_now():
     try:
         tz = ZoneInfo(os.getenv("TZ") or "UTC")
@@ -234,6 +246,55 @@ def get_history(db_path, limit=60):
             log["workout"] = {}
         log["sets"] = sets.get(log["id"], [])
     return logs
+
+
+def last_cardio(db_path, kind, on, days):
+    """The last main session of one type of cardio in the `days` up to `on`: {"date", "minutes", "progressed_on",
+    "rpe"}, or None. An easy second session of the day doesn't count: it isn't what the main one should follow."""
+    since = (datetime.date.fromisoformat(on) - datetime.timedelta(days=days)).isoformat()
+    conn = sqlite3.connect(db_path)
+    rows = conn.execute("SELECT date, rpe, executed_workout FROM daily_logs WHERE date >= ? AND date <= ? "
+                        "ORDER BY date DESC, id DESC", (since, on)).fetchall()
+    conn.close()
+    for d, rpe, raw in rows:
+        try:
+            w = json.loads(raw or "{}")
+        except ValueError:
+            continue
+        minutes = _number(w.get("cardio_minutes"), int)
+        if w.get("cardio_type") == kind and minutes and w.get("session") != 2:
+            return {"date": d, "minutes": minutes, "progressed_on": w.get("cardio_progressed_on"), "rpe": rpe}
+    return None
+
+
+def routine_ticks(db_path, since, until):
+    """{date: {"done": names ticked, "listed": names on that day's list or None}} for the daily core and breathing
+    routine. A completed workout keeps its ticks; on a day without one (a rest day, or only the routine) they are
+    still in that day's draft, and they count just the same."""
+    conn = sqlite3.connect(db_path)
+    logs = conn.execute("SELECT date, executed_workout FROM daily_logs WHERE date BETWEEN ? AND ?", (since, until)).fetchall()
+    drafts = conn.execute("SELECT date, data FROM workout_drafts WHERE date BETWEEN ? AND ?", (since, until)).fetchall()
+    conn.close()
+    out = {}
+
+    def parsed(raw):
+        try:
+            data = json.loads(raw or "{}")
+        except ValueError:
+            return {}
+        return data if isinstance(data, dict) else {}
+
+    for d, raw in logs:
+        w = parsed(raw)
+        if "warmup_done" in w:
+            day = out.setdefault(d, {"done": set(), "listed": None})
+            day["done"] |= set(w["warmup_done"])
+            day["listed"] = set(w.get("warmup") or []) or None
+    for d, raw in drafts:
+        ticked = {n for n, on in (parsed(raw).get("checks") or {}).items() if on}
+        if ticked:
+            out.setdefault(d, {"done": set(), "listed": None})["done"] |= ticked
+    return out
 
 
 def exercise_progress(db_path, exercise):
