@@ -2,7 +2,8 @@
 
 The coach (a headless Claude CLI that cannot run tools) may end a reply with a fenced `plan-changes` block. The app
 never trusts it: every change is checked here against the exercise library and the safety rules, shown to the user as
-Apply / No thanks, and only then saved for that day. Recovery days (symptom score 1 above 5) stay recovery days."""
+Apply / No thanks, and only then saved for that day. Recovery days (a high symptom score, see safety.py) stay recovery
+days, also when the score comes in after a change was approved."""
 import datetime
 import difflib
 import json
@@ -70,7 +71,7 @@ def block_instructions(today):
         "Every week keeps at least one rest or recovery day and at most 5 strength days. phase is Base, Build, Build+ or "
         "Easy week: include at least one Easy week (usually the last) and never two Build+ weeks in a row. bike = Peloton, "
         "row = water rower: while one is locked its days are walked instead. The exercises, sets and weights are still "
-        "picked each day from their morning check-in, and a high symptom score 1 still turns any day into recovery, so plan "
+        "picked each day from their morning check-in, and a high symptom score still turns any day into recovery, so plan "
         "the shape of the weeks, not the exercises. Explain the plan briefly in your reply."
     )
 
@@ -379,6 +380,21 @@ def clear(date):
     all_ov = library.load_settings().get("plan_overrides") or {}
     if all_ov.pop(date, None) is not None:
         library.save_settings({"plan_overrides": all_ov})
+
+
+def fits_recovery(changes, by_name):
+    """The approved changes that still fit once the day has become a recovery day: gentle mobility and an easy walk or
+    swim. Without this, a change approved before the morning check-in would put the workout back."""
+    def fits(c):
+        if c["op"] == "add":
+            e = by_name.get(c["name"])
+            return bool(e and e["safe"] and "mobility" in e["goal_tags"])
+        if c["op"] == "cardio":
+            return c["type"] == "recovery"
+        if c["op"] == "extra_cardio":
+            return c["type"] in ("walk", "swim")
+        return True
+    return [c for c in changes if fits(c)]
 
 
 def apply(workout, changes):

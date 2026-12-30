@@ -55,20 +55,23 @@ def init_db():
     except Exception as e:
         print(f"Exercise library: not rebuilt this time ({type(e).__name__}: {e}); keeping the last one.", flush=True)
 
-def get_last_log():
-    """Latest logged session: effort, symptoms and the workout that was done."""
+def get_last_log(on=None):
+    """The session of the most recent day (up to the date `on`): its date, effort, symptoms and the workout that was
+    done. By day, not by when it was typed in: a ski day added a week late is not how you feel now."""
     conn = sqlite3.connect(DB_PATH)
     c = conn.cursor()
-    c.execute("SELECT rpe, pelvic_floor_tightness, kidney_flank_pain, executed_workout FROM daily_logs ORDER BY id DESC LIMIT 1")
+    c.execute("SELECT rpe, pelvic_floor_tightness, kidney_flank_pain, executed_workout, date FROM daily_logs "
+              "WHERE date <= ? ORDER BY date DESC, id DESC LIMIT 1", (on or "9999-12-31",))
     row = c.fetchone()
     conn.close()
     if not row:
-        return {"rpe": 5, "pelvic_floor_tightness": 1, "kidney_flank_pain": 1, "executed_workout": {}}
+        return {"date": None, "rpe": 5, "pelvic_floor_tightness": 1, "kidney_flank_pain": 1, "executed_workout": {}}
     try:
         executed_workout = json.loads(row[3] or "{}")
     except ValueError:
         executed_workout = {}
-    return {"rpe": row[0], "pelvic_floor_tightness": row[1], "kidney_flank_pain": row[2], "executed_workout": executed_workout}
+    return {"date": row[4], "rpe": row[0], "pelvic_floor_tightness": row[1], "kidney_flank_pain": row[2],
+            "executed_workout": executed_workout}
 
 if __name__ == "__main__":
     init_db()

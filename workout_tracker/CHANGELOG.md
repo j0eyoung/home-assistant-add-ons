@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.19.0 - Core First, and Plans That Build Up
+
+### 🌟 Features
+* **Core slots hold real core control work.** The plan now fills them with bird-dogs, dead bugs and Pallof presses. Before, anything that touched the abs counted as core, so most core slots were filled with crunches, leg tucks, push-ups or twisting moves.
+* **Your PT's exercises come first.** The ones that go with strength now sit right after the two base core moves, before the lifts. A core exercise from your PT takes the place of one of the app's core picks instead of being added on top.
+* **Your PT's dose stays your PT's dose.** The app no longer suggests more reps or longer holds for PT exercises, or fewer sets in an easy week. Change the dose in Settings when your PT does.
+* **The coach knows about your core routine and PT exercises.** It now sees how often you ticked each part of the daily routine, and your PT's exercises with their doses. It's told to treat them as the base of the plan and leave the PT's doses alone.
+* **The same lifts for four weeks.** Lifts, core and balance moves now stay the same from one Base week to the next (or for the length of a coach's 4-week plan), so each comes back every week and can go up. Before, they were picked again every day and rarely came back. The first leg and back lift of a day is one with a weight that goes up in steps. Stretches still change daily.
+
+### 🔧 Improvements
+* **A symptom score 2 above 7 now makes a recovery day,** like a symptom score 1 above 5 already did. The plan, the coach and the cool-down now follow the same limits (the coach used 6 for score 1). They're in one file, `safety.py`; ask your PT whether they suit you.
+* **Easy weeks and lighter days drop a lift before they drop core work.**
+* **Cardio follows the last session of the same type.** A walk now builds on your last walk, whatever you did in between. Before, any other cardio, a rest day you logged or a ski day put it back to the starting length. Planned runs stop at 30 minutes, the rest at 45. After four weeks without a type, it starts over.
+* **Crunches, leg tucks and twisting moves with unusual names** (Cocoons, Butt-Ups, Air Bike, Judo Flip and so on) are now left out by the safety filter. The exercise library rebuilds itself once after this update.
+
+### 🐞 Fixes
+* **Adding an old ski day no longer cancels today's recovery day.** The plan uses the scores from your most recent day, whether that was a check-in or a workout, not the last one you typed in.
+* **Resting when the plan says so no longer breaks your streak.** That covers recovery days in the week and days your scores (or Garmin, if that's on) turned into recovery.
+* **A change you approved before your check-in can't undo a recovery day.** Only gentle mobility and an easy walk or swim still apply.
+* **No cycling while the Peloton is locked.** The plan and the second session could still pick the bike at a middling symptom score 2. They now pick walking.
+* **The daily routine counts on days without a workout.** Ticks on a rest day now show in the PT report.
+
 ## 0.18.0 - The Port Needs a Key
 
 ### 🌟 Features

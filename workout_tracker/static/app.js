@@ -431,7 +431,7 @@ function checkinCard(p) {
   }
   state.ck ||= { kidney: saved?.kidney ?? p.last_scores?.kidney ?? 1, pelvic_floor: saved?.pelvic_floor ?? p.last_scores?.pelvic_floor ?? 1 };
   return `<div class="card"><h3>How do you feel today?</h3>
-    <p class="sub" style="margin:2px 0 6px">Today's plan adapts to this. Skip it and the plan uses how you felt after your last workout.</p>
+    <p class="sub" style="margin:2px 0 6px">Today's plan adapts to this. Skip it and the plan uses your latest scores.</p>
     ${ckSlider("kidney", "Symptom score 1")}
     ${ckSlider("pelvic_floor", "Symptom score 2")}
     <div class="row-actions"><button type="button" class="btn primary" style="width:auto" data-act="checkin-save">Save check-in</button>
@@ -692,7 +692,7 @@ function restOfToday(p, n) {
     <div class="card">
       ${slider("rpe", "Overall effort")}
       ${slider("kidney", "Symptom score 1", "Above 5 makes the next workout a recovery day.")}
-      ${slider("pf", "Symptom score 2", "Higher numbers reduce impact cardio (running) next time.")}
+      ${slider("pf", "Symptom score 2", "Above 7 makes the next workout a recovery day. From 4, no running.")}
       <label class="sub" for="notes">Notes for the coach</label>
       <textarea id="notes" data-finish="notes" placeholder="How did it feel?">${esc(state.finish.notes)}</textarea>
       <div style="height:12px"></div>
@@ -1434,8 +1434,8 @@ async function renderReportPage() {
   const t = r.trends;
   const routine = r.routine_days
     ? `<table><thead><tr><th>Daily non-negotiable</th><th>Done</th></tr></thead><tbody>
-        ${r.routine.map((x) => `<tr><td>${esc(x.name)}</td><td>${x.done} of ${x.of} workout days</td></tr>`).join("")}</tbody></table>`
-    : `<p class="sub">Ticks on the daily non-negotiables are saved with each workout from this version on, so this fills in from your next workout.</p>`;
+        ${r.routine.map((x) => `<tr><td>${esc(x.name)}</td><td>${x.done} of ${x.of} days</td></tr>`).join("")}</tbody></table>`
+    : `<p class="sub">This fills in as you tick the daily non-negotiables on Today.</p>`;
   $view.innerHTML = `
     <div class="report-head">
       <div><h2 style="margin:6px 0 2px">PT visit report</h2>
@@ -1785,7 +1785,7 @@ async function renderWeek() {
       <button type="button" class="btn small" data-act="week-recap">Weekly recap</button>
       <button type="button" class="btn link small" data-act="week-reset">Undo coach changes</button>
     </div>
-    <p class="small muted">Each day still adapts to how you feel: a high symptom score 1 always turns the day into recovery.</p>`;
+    <p class="small muted">Each day still adapts to how you feel: symptom score 1 above 5 or symptom score 2 above 7 always turns the day into recovery.</p>`;
 }
 
 // --- Coach ------------------------------------------------------------------------------------

@@ -23,7 +23,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 CACHE_DIR = os.getenv("LIBRARY_CACHE_DIR", "/config/workout_tracker/sources")
 REFRESH_DAYS = 30
 # Bump when the tagging or merge rules change so the table is rebuilt
-LIBRARY_VERSION = "1"
+LIBRARY_VERSION = "2"
 
 FEDB_FILE = os.path.join(HERE, "data", "free-exercise-db.json")
 FEDB_IMAGES = "https://raw.githubusercontent.com/yuhonas/free-exercise-db/f00c92c7dcf1216a928a52c3706c7ce8e2f71ed5/exercises/"
@@ -178,17 +178,24 @@ def _rx(pattern):
 
 
 _TWIST = _rx(r"twist|russian|wood ?chop|rotation|windmill|side bend|bicycle crunch|turkish|get[- ]?up|"
-             r"corkscrew|\bmill\b|\bhalo\b|oblique crunch|cross[- ]body crunch|swivel")
+             r"corkscrew|\bmill\b|\bhalo\b|oblique crunch|cross[- ]body crunch|swivel|"
+             # twisting moves whose names don't say so
+             r"judo flip|pirate ship|spell caster|figure[- ]?(8|eight)|pass between|\bwipers?\b|standing cable lift|"
+             r"\brevolved\b")
 _SPINE_LOADERS = _rx(r"squat|lunge|step[- ]?up|deadlift|good ?morning|shrug|clean|jerk|snatch|thruster|overhead|"
                      r"military|push press|shoulder press|z press|farmer|carry|march|walk|yoke|rack|zercher|calf raise")
 _IMPACT = _rx(r"jump|\bhops?\b|bound|sprint|burpee|skip|plyo|depth|jacks?\b|tuck jump|\bslam|\bkip")
 _EXPLOSIVE = _rx(r"swing|snatch|clean|throw|toss|\bslam|push press|jerk|ballistic")
 _CORE_PRESSURE = _rx(r"sit[- ]?up|crunch|v[- ]?up|jack ?knife|leg raise|toes[- ]to[- ]bar|knees[- ]to[- ](chest|elbow)|"
                      r"hanging knee|ab wheel|roll[- ]?out|flutter|scissor|mountain climber|plank|hollow|\bl[- ]sit|"
-                     r"dragon flag|windshield|spider|inchworm|walk[- ]?out|crawl")
+                     r"dragon flag|windshield|spider|inchworm|walk[- ]?out|crawl|"
+                     # crunches and leg tucks whose names don't say so
+                     r"air bike|elbow[- ]to[- ]knee|knee[- ]to[- ]elbow|cocoon|butt[- ]?ups?\b|^bottoms up$|"
+                     r"leg pull[- ]?in|leg tuck|knee tuck|bent[- ]knee hip raise|chair (knee|leg) raise|heel touch|"
+                     r"\bv[- ]sit|boat pose")
 _PLANK_OK = _rx(r"incline.*plank|plank.*incline|bear")
 _LOWER_BACK = _rx(r"hyperextension|back extension|superman|reverse hyper|good ?morning")
-_INVERTED = _rx(r"handstand|headstand|inver(sion|ted)|shoulder stand")
+_INVERTED = _rx(r"handstand|headstand|inver(sion|ted)|shoulder ?stand")
 _SINGLE_ARM = _rx(r"single[- ]arm|one[- ]arm|suitcase|offset|uneven")
 
 

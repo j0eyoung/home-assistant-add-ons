@@ -49,6 +49,21 @@ def suggest_hold(date, sets, phase, rpe, kidney, pf, bothered=False, **_):
     return out
 
 
+def pt_dose(date, sets, dose, hold_secs=None, bothered=False):
+    """An exercise from the user's PT: last time's sets, and the PT's own dose as the target. It never goes up by
+    itself; the PT decides when, and the user changes the dose in Settings."""
+    done = [s["reps"] for s in sets if s.get("reps")]
+    if not done:
+        return None
+    m = _RANGE.search(dose or "")
+    target = hold_secs or (int(m.group(2)) if m else _median(done))
+    note = f"Your PT's dose: {dose}." if dose else "Do it as your PT showed you."
+    if bothered:
+        note += " Less is fine: this bothered you recently."
+    return {"date": date, "last": ", ".join(f"{r} s" if hold_secs else str(r) for r in done) + ("" if hold_secs else " reps"),
+            "weight": None, "reps": target, "secs": target, "sets_delta": 0, "note": note}
+
+
 def rep_range(dose):
     """(low, high) reps from a dose: "2 x 10-12" -> (10, 12), "3 x 8" -> (8, 8). Unknown -> 8 to 12."""
     m = _RANGE.search(dose or "")
