@@ -160,9 +160,28 @@ def direct_address():
             "host": host, "fallback": f"http://homeassistant.local:{port}/" if port and host else None}
 
 
-def notify(service, title, message):
-    data = {}
+def events(event_type, timeout=120):
+    """Home Assistant's events of one type as they happen, each as its data. Runs until the connection drops (Home
+    Assistant sends a "ping" every 50 s, so a silent connection is a dead one)."""
+    req = urllib.request.Request(f"{CORE}/stream?restrict={urllib.parse.quote(event_type)}",
+                                 headers={"Authorization": f"Bearer {_token()}", "Accept": "text/event-stream"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        for line in r:
+            if not line.startswith(b"data:"):
+                continue
+            try:
+                event = json.loads(line[5:])
+            except ValueError:          # "ping"
+                continue
+            if isinstance(event, dict) and event.get("event_type") == event_type:
+                yield event.get("data") or {}
+
+
+def notify(service, title, message, extra=None):
+    """Sends a phone notification. `extra` is more for its "data": buttons ("actions"), a "tag" (a new notification
+    with the same tag replaces the old one) or how urgent it is."""
+    data = dict(extra or {})
     url = panel_url()
     if url:
-        data = {"clickAction": url, "url": url}   # Android uses clickAction, iPhone uses url
+        data.update(clickAction=url, url=url)   # Android uses clickAction, iPhone uses url
     return _call("POST", f"{CORE}/services/notify/{service}", {"title": title, "message": message, "data": data})

@@ -7,10 +7,14 @@ Settings > Gear details. Reps fall well short after a jump: back to the lighter 
 progress with reps and then a slower lowering instead.
 
 Nothing goes up after a hard session, when your symptom scores are elevated, or when the exercise
-bothered you recently. The Easy week of the 4-week cycle backs off."""
+bothered you recently. The Easy week of the 4-week cycle backs off.
+
+Core moves work differently (suggest_core): the reps or seconds stay inside the dose, and a harder step is offered once
+the dose is solid. It only starts when the user taps it."""
 import re
 
 import library
+import safety
 
 
 def _median(values):
@@ -22,6 +26,7 @@ HOLD_MAX_SECS = 120
 DEFAULT_RANGE = (8, 12)
 BIG_JUMP = 0.15            # a jump of more than 15% restarts a couple of reps lower
 _RANGE = re.compile(r"(\d+)\s*[x×]\s*(\d+)(?:\s*-\s*(\d+))?", re.I)
+_SECS_RANGE = re.compile(r"(\d+)(?:\s*-\s*(\d+))?\s*(?:s|sec|secs|seconds)\b", re.I)
 
 
 def suggest_hold(date, sets, phase, rpe, kidney, pf, bothered=False, **_):
@@ -62,6 +67,70 @@ def pt_dose(date, sets, dose, hold_secs=None, bothered=False):
         note += " Less is fine: this bothered you recently."
     return {"date": date, "last": ", ".join(f"{r} s" if hold_secs else str(r) for r in done) + ("" if hold_secs else " reps"),
             "weight": None, "reps": target, "secs": target, "sets_delta": 0, "note": note}
+
+
+# --- Core moves: the dose stays put, and a harder step waits for a tap ------------------------------------------
+
+CORE_SESSIONS = 2          # this many sessions in a row with every set at the top of the dose, then a step is offered
+REP_STEPS = [
+    {"offer": "Slow it down: 3 seconds out, 3 seconds back.", "how": "Take 3 seconds out and 3 seconds back."},
+    {"offer": "Add one more set, just as slow.", "sets": 1},
+    {"offer": "Pause for 5 seconds at the furthest point of each rep.",
+     "how": "Pause for 5 seconds at the furthest point and keep breathing."},
+]
+HOLD_STEPS = [{"offer": "Add one more hold.", "sets": 1}]
+
+
+def core_ladder(hold):
+    return HOLD_STEPS if hold else REP_STEPS
+
+
+def _core_range(dose, hold, secs):
+    if not hold:
+        return rep_range(dose)
+    m = _SECS_RANGE.search(dose or "")          # "2 x 20-30 s hold" -> 20 to 30; no seconds in the dose -> the card's own
+    lo = int(m.group(1)) if m else secs
+    return lo, int((m.group(2) if m else None) or lo)
+
+
+def suggest_core(sessions, dose, sets, step, since, phase, rpe, kidney, pf, hold=False, secs=30, bothered=False):
+    """(today's target, the harder step on offer or None) for a core move. `sessions` is history.recent_sessions(),
+    `sets` how many the dose asks for at this step, `since` the day this step began."""
+    date, done = sessions[0] if sessions else (None, [])
+    counts = [s["reps"] for s in done if s.get("reps")]
+    if not counts:
+        return None, None
+    lo, hi = _core_range(dose, hold, secs)
+    typical, weight = _median(counts), max(s["weight"] or 0 for s in done)
+    unit = " s" if hold else " reps"
+    last = ", ".join(f"{c} s" if hold else str(c) for c in counts)
+    out = {"date": date, "last": f"{weight:g} lb × {last}" if weight else last + ("" if hold else " reps"),
+           "weight": weight or None, "reps": min(typical, hi), "sets_delta": 0}
+    ladder = core_ladder(hold)
+    recent = [s for d, s in sessions if d >= (since or "")][:CORE_SESSIONS]
+    solid = len(recent) == CORE_SESSIONS and all(len(s) >= sets and min(x["reps"] or 0 for x in s) >= hi for s in recent)
+    offer = None
+    if phase == "Easy week":
+        out["sets_delta"] = -1
+        out["note"] = f"Easy week: {out['reps']}{unit}, one {'hold' if hold else 'set'} fewer."
+    elif (rpe or 0) >= 8 or (kidney or 0) > 3 or (pf or 0) > 6:
+        out["note"] = f"Stay at {out['reps']}{unit}: your last session was tough."
+    elif bothered:
+        out["note"] = f"Stay at {out['reps']}{unit}, or do less: this bothered you recently."
+    elif solid and step >= len(ladder):
+        out["note"] = f"Stay at {hi}{unit}. This is the last step here: ask your PT what comes next."
+    elif solid and safety.low_scores(kidney, pf):
+        out["note"] = f"Stay at {hi}{unit}. Every {'hold' if hold else 'set'} has been solid."
+        offer = {"step": step + 1, "text": ladder[step]["offer"]}
+    elif typical > hi:
+        out["note"] = f"Back to {hi}{unit}, slow and clean: control matters more than the count."
+    elif typical == hi:
+        out["note"] = f"Stay at {hi}{unit}, slow and clean on every {'hold' if hold else 'set'}."
+    else:
+        out["reps"] = min(max(typical, lo if hold else lo - 2) + (5 if hold else 1), hi)
+        out["note"] = f"Try {out['reps']}{unit}" + (f" (up to {hi}, then no more)." if out["reps"] < hi else ": the top of the dose.")
+    out["secs"] = out["reps"]
+    return out, offer
 
 
 def rep_range(dose):

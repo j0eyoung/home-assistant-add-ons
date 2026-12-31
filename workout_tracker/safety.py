@@ -15,6 +15,13 @@ def recovery_needed(score_1, score_2):
     return (score_1 or 0) > RECOVERY_ABOVE_1 or (score_2 or 0) > RECOVERY_ABOVE_2
 
 
+LOW_SCORE = 3             # both scores at or below this: a good day to try something harder
+
+
+def low_scores(score_1, score_2):
+    return (score_1 or 0) <= LOW_SCORE and (score_2 or 0) <= LOW_SCORE
+
+
 def cardio_ok(kind, score_2, machines=None):
     """Is this type of cardio all right today? `machines` is readiness.status(): a locked Peloton or rower is not."""
     if (score_2 or 0) >= _BELOW_2.get(kind, 11):

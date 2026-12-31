@@ -60,6 +60,18 @@ jobs:
         id: version
         run: echo "version=$(sed -nE 's/^version:[[:space:]]*"?([^"]+)"?/\1/p' ${{ matrix.addon }}/config.yaml)" >> "$GITHUB_OUTPUT"
 
+      # A failing test stops this add-on's image from being published; the other add-ons still build
+      - uses: actions/setup-python@v5
+        if: matrix.addon == 'workout_tracker'
+        with:
+          python-version: "3.12"
+      - name: Test
+        if: matrix.addon == 'workout_tracker'
+        working-directory: ${{ matrix.addon }}
+        run: |
+          pip install -r requirements.txt pytest httpx
+          python -m pytest tests -q -p no:cacheprovider
+
       - uses: docker/setup-buildx-action@v3
 
       - uses: docker/login-action@v3

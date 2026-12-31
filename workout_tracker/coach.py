@@ -95,6 +95,9 @@ def training_data(days=21):
            or "every day", "part_of": "strength" if p.get("section") == "strength" else "daily routine"}
           for p in library.load_settings().get("pt_exercises") or []]
 
+    steps = [{"name": n, "step": s["step"], "since": s["since"]}
+             for n, s in sorted((library.load_settings().get("core_steps") or {}).items()) if s.get("step")]
+
     def section(title, rows, empty):
         if not rows:
             return f"{title}: {empty}"
@@ -106,6 +109,8 @@ def training_data(days=21):
         section(f"Daily core and breathing routine: days each was ticked, of the {counted} days with anything "
                 "ticked in this period", routine, "nothing ticked in this period."),
         section("Exercises from the user's PT", pt, "none added."),
+        section("Core moves on a harder step (reps stay in the dose; the user taps to go up a step: 1 slower, 2 one more "
+                "set, 3 with a pause; for holds 1 is one more hold)", steps, "none: every core move is at its starting dose."),
         section("Garmin metrics", garmin, "none. The Garmin sync has not stored anything yet, so tell the user the Garmin "
                                            "connection still needs setting up (do not guess their heart rate)."),
         section("Biofeedback readings from physio sessions, about every two weeks (data keys: resting = "

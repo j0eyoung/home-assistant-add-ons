@@ -305,6 +305,7 @@ function strengthCard(ex, idx) {
     ${ex.bothered ? `<div class="warning" style="margin-top:8px">${esc(ex.bothered)}</div>` : ""}
     ${ex.progress ? `<div class="progress"><span class="last">Last time, ${esc(formatDate(ex.progress.date))}: <span class="pen">${esc(ex.progress.last)}</span></span>
       <strong>${esc(ex.progress.note)}</strong></div>` : ""}
+    ${coreSteps(ex, sets)}
     ${hasHowTo(ex) ? toggleButton(key) + (state.open.has(key) ? howTo(ex) : "") : ""}
     ${ex.progress ? toggleButton(`p:${ex.name}`, "Progress") + (state.open.has(`p:${ex.name}`) ? `<div class="chart prog-inline">${state.prog[ex.name]
       ? progressBody(state.prog[ex.name]) : `<div class="spinner">Loading…</div>`}</div>` : "") : ""}
@@ -314,8 +315,19 @@ function strengthCard(ex, idx) {
       <button type="button" class="btn small" data-act="add-set" data-name="${esc(ex.name)}">${I.plus}${ex.hold ? "Add hold" : "Add set"}</button>
       ${ex.hold && sets.length > 1 ? `<button type="button" class="btn link small" data-act="remove-set" data-name="${esc(ex.name)}" data-i="${sets.length - 1}">Remove last</button>` : ""}
       ${ex.dose && !(state.plan.session2 || []).includes(ex.name) ? `<button type="button" class="btn link small muted-link" data-act="swap" data-name="${esc(ex.name)}">Swap</button>` : ""}
-      ${ex.dose ? `<button type="button" class="btn link small muted-link" data-act="bothered" data-name="${esc(ex.name)}">Bothered me</button>` : ""}</div>
+      ${ex.dose ? `<button type="button" class="btn link small muted-link" data-act="bothered" data-name="${esc(ex.name)}">Bothered me</button>` : ""}
+      ${ex.core?.step && !done ? `<button type="button" class="btn link small muted-link" data-act="core-step" data-name="${esc(ex.name)}" data-step="${ex.core.step - 1}">Go back a step</button>` : ""}</div>
   </div>`;
+}
+
+// A core move keeps to its dose. What the steps you've taken ask for, and the next one once it's on offer
+function coreSteps(ex, sets) {
+  const c = ex.core;
+  if (!c) return "";
+  const how = c.how.length ? `<div class="why"><strong>How, at your step:</strong> ${esc(c.how.join(" "))}</div>` : "";
+  if (!c.offer || sets.some((s) => s.done)) return how;
+  return `${how}<div class="step-offer"><div><strong>Ready for a harder step?</strong> ${esc(c.offer.text)}</div>
+    <button type="button" class="btn small" data-act="core-step" data-name="${esc(ex.name)}" data-step="${c.offer.step}">Take this step</button></div>`;
 }
 
 // Timed holds drawn to length (a 45 s hold is longer than a 20 s one), with the rest after each as a thin line
@@ -1534,9 +1546,28 @@ async function keepAwake(on) {
   } catch { /* not allowed */ }
 }
 
+// A locked phone stops this page and its timer, so the add-on runs a copy and sends a notification when it ends. The
+// page takes the copy back just before the end while the screen is on. Short ones and count-up timers aren't handed over.
+const HAND_OVER_SECS = 10;
+
+function handOver() {
+  if (!state.plan?.timer_alerts || timer.up) return;
+  const secs = Math.round((timer.end - Date.now()) / 1000);
+  if (secs < HAND_OVER_SECS) return;
+  timer.remote ||= `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+  api("api/timer", { method: "POST", body: JSON.stringify({ id: timer.remote, secs, kind: timer.kind }) }).catch(() => { /* the page still beeps */ });
+}
+
+function takeBack() {
+  if (!timer?.remote) return;
+  api("api/timer/cancel", { method: "POST", body: JSON.stringify({ id: timer.remote }) }).catch(() => { /* one notification too many */ });
+  timer.remote = null;
+}
+
 function startTimer(t) {
   stopTimer(false);
   timer = { ...t, start: Date.now(), end: Date.now() + t.secs * 1000 };
+  handOver();
   keepAwake(true);
   timer.tick = setInterval(drawTimer, 250);
   drawTimer();
@@ -1544,6 +1575,7 @@ function startTimer(t) {
 
 function stopTimer(finished, held) {
   if (!timer) return;
+  if (!(finished && document.hidden)) takeBack();   // ended with the screen off: the notification is the one that tells you
   const t = timer;
   clearInterval(t.tick);
   keepAwake(false);
@@ -1559,6 +1591,7 @@ function drawTimer() {
   if (!timer) return;
   const left = Math.max(0, Math.ceil((timer.end - Date.now()) / 1000));
   if (left <= 0) return stopTimer(true);
+  if (left <= 2 && !document.hidden) takeBack();
   // "up" timers (ski tests: hold as long as you can) show the time held instead of the time left
   const shown = timer.up ? Math.floor((Date.now() - timer.start) / 1000) : left;
   const mm = Math.floor(shown / 60), ss = String(shown % 60).padStart(2, "0");
@@ -1574,7 +1607,7 @@ $timer.addEventListener("click", (e) => {
   const b = e.target.closest("[data-timer]");
   if (!b || !timer) return;
   const act = b.dataset.timer;
-  if (act === "plus") { timer.end += 15000; drawTimer(); }
+  if (act === "plus") { timer.end += 15000; handOver(); drawTimer(); }
   else if (act === "skip" || act === "cancel") stopTimer(false);
   else if (act === "done") stopTimer(true, Math.max(1, Math.round((Date.now() - timer.start) / 1000)));
 });
@@ -1968,7 +2001,11 @@ function haCard() {
         : `<option value="">No phone found</option>`}</select>
     </div>
     ${h.services.length ? "" : `<p class="small muted">Install the Home Assistant app on your phone and sign in, then come back here.</p>`}
-    <p class="small muted">It only comes if you haven't checked in or worked out yet that day. Tapping it opens this app.</p>
+    <p class="small muted">It only comes if you haven't checked in or worked out yet that day. Its "Same as yesterday" button checks in without opening the app. On an iPhone, press and hold the notification to see it.</p>
+    <label class="toggle"><input type="checkbox" id="ha-routine-on" ${h.routine.enabled ? "checked" : ""}> Evening reminder if my daily core routine isn't all ticked</label>
+    <input type="time" id="ha-routine-time" class="code-input" style="width:140px;margin:8px 0" value="${esc(h.routine.time)}" aria-label="Evening reminder time">
+    <label class="toggle"><input type="checkbox" id="ha-timer-on" ${h.timer_alerts ? "checked" : ""}> Tell my phone when a rest or hold timer ends while it's locked</label>
+    <p class="small muted">Both go to the phone picked above.</p>
     <div class="row-actions"><button type="button" class="btn small" data-act="ha-save">Save</button>
       <button type="button" class="btn small" data-act="ha-test" ${h.services.length ? "" : "disabled"}>Send a test</button></div>
   </div>`;
@@ -3158,7 +3195,11 @@ const actions = {
     try {
       state.ha = await api("api/ha/reminder", { method: "POST", body: JSON.stringify({
         enabled: document.getElementById("ha-on").checked, time: document.getElementById("ha-time").value || "07:30",
-        service: document.getElementById("ha-service").value }) });
+        service: document.getElementById("ha-service").value,
+        routine_enabled: document.getElementById("ha-routine-on").checked,
+        routine_time: document.getElementById("ha-routine-time").value || "20:00",
+        timer_alerts: document.getElementById("ha-timer-on").checked }) });
+      if (state.plan) state.plan.timer_alerts = Boolean(state.ha.timer_alerts && state.ha.reminder.service);
       toast("Saved");
       renderSettings();
     } catch { toast("Couldn't save. Use a time like 07:30."); }
@@ -3189,6 +3230,18 @@ const actions = {
       await refreshPlan();
       toast(`Swapped for ${r.name}`);
     } catch { toast("Couldn't swap it"); el.disabled = false; }
+  },
+  async "core-step"(el) {
+    const name = el.dataset.name, step = Number(el.dataset.step);
+    const up = step > (exerciseFor(name).core?.step || 0);
+    el.disabled = true;
+    try {
+      await api("api/exercise/step", { method: "POST", body: JSON.stringify({ name, step }) });
+      delete state.sets[name];      // nothing is ticked yet: lay its sets out again for the new step
+      await saveDraft();
+      await refreshPlan();
+      toast(up ? "Step taken. Go back any time." : "Back to the easier step");
+    } catch { toast("Couldn't change the step"); el.disabled = false; }
   },
   async bothered(el) {
     const name = el.dataset.name;
