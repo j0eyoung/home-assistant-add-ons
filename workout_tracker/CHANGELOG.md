@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.20.1 - Planks That Count Reps
+
+### 🐞 Fixes
+* **A plank from your PT counts reps when the dose does.** Something like a side plank with leg lifts at "2 x 12" was shown as two timed 30-second holds. Now it's two sets of 12. With seconds in the dose ("3 x 30 s hold"), or no dose at all, a plank still gets a timer.
+* **A plank from your PT counts as core work.** It takes the place of one of the app's core picks, like your PT's other core exercises, instead of being added on top.
+
 ## 0.20.0 - Harder Steps, Not More Reps
 
 ### 🌟 Features
