@@ -225,7 +225,7 @@ function letterhead() {
 
 // "2 x 10-12, light and slow. Stop if..." -> a boxed dose ("2 × 10–12") and the rest as a note
 function splitDose(dose) {
-  const m = String(dose || "").match(/^\s*(\d+\s*[x×]\s*\d+(?:\s*[-–]\s*\d+)?(?:\s*(?:s|sec|min|reps?))?(?:\s+each (?:side|leg|way))?(?:\s*hold)?)[,.;:]?\s*(.*)$/i);
+  const m = String(dose || "").match(/^\s*(\d+\s*[x×]\s*\d+(?:\s*[-–]\s*\d+)?(?:\s*(?:s|secs?|seconds|mins?|minutes|reps?)\b)?(?:\s+each (?:side|leg|way))?(?:\s*hold\b(?!\s*\d))?)[,.;:]?\s*(.*)$/i);
   if (!m) return String(dose || "").length <= 26 ? { box: dose || "", note: "" } : { box: "", note: dose };
   const note = m[2].charAt(0).toUpperCase() + m[2].slice(1);
   return { box: m[1].replace(/\s*[x×]\s*/i, " × ").replace(/\s*[-–]\s*/, "–"), note };
@@ -287,8 +287,8 @@ function strengthCard(ex, idx) {
   const key = `s:${ex.name}`;
   const sameLast = ex.progress?.sets?.length && !ex.hold && sets.some((s) => !s.done);
   const dose = splitDose(ex.dose);
-  // the box shows today's dose: an easy week's one set fewer matches the set boxes below it
-  if (sets.length && /^\d+ ×/.test(dose.box)) dose.box = dose.box.replace(/^\d+/, String(sets.length));
+  // the box shows today's dose: an easy week's one set fewer matches the set boxes below it (not when each rep has a timer)
+  if (sets.length && !ex.timed_reps && /^\d+ ×/.test(dose.box)) dose.box = dose.box.replace(/^\d+/, String(sets.length));
   const thumb = ex.images?.[0];
   // only the move you're on gets the highlighted next set (one "next" on screen)
   const next = ex.name === highlightName() ? sets.findIndex((s) => !s.done) : -1;
@@ -2088,7 +2088,7 @@ function ptSection(list) {
     <input id="pt-name" class="code-input" style="width:100%" maxlength="80" data-pt="name" value="${esc(f.name)}" placeholder="e.g. Leaky can breathing">
     <label class="sub" for="pt-dose">Dose</label>
     <input id="pt-dose" class="code-input" style="width:100%" maxlength="80" data-pt="dose" value="${esc(f.dose)}" placeholder="e.g. 40 breaths · 3 x 10 · 3 x 30 s hold">
-    <div class="small muted">Put seconds in the dose (like "3 x 30 s hold") and it gets a timer.</div>
+    <div class="small muted">A dose in seconds ("3 x 30 s hold") gets a timer. Reps with a short hold ("3 x 8, 5 s hold") are counted as reps.</div>
     <label class="sub" for="pt-cues">How to do it (one step per line)</label>
     <textarea id="pt-cues" data-pt="cues" placeholder="What your PT told you">${esc(f.cues)}</textarea>
     <div class="sub" style="margin-top:8px">Where it goes</div>
