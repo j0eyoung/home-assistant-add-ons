@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.20.2 - PT Doses Read the Way They're Written
+
+### 🐞 Fixes
+* **Reps with a short hold count as reps.** A PT exercise at "3 x 8, 5 s hold" was shown as three 5-second holds, without the 8 reps. Now it's three sets of 8, with the hold noted next to the dose.
+* **A rest time is no longer taken for a hold.** "3 x 8, 60 s rest" was shown as three 60-second holds. Now it's three sets of 8, and the rest timer uses your PT's time.
+* **A few long holds get a timer each.** "1 x 4, 30 s hold" is now four timed holds instead of one.
+* **Doses in "sec" or "minutes" show in full** on the card, instead of being cut after the first letter.
+
 ## 0.20.1 - Planks That Count Reps
 
 ### 🐞 Fixes

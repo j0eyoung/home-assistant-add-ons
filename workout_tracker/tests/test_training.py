@@ -365,6 +365,12 @@ def pt_card(name, dose):
     return api.with_progress(api.how_to(name), api.current_log(), "Build")
 
 
+def pt_form_card(name, dose):
+    """The same, saved the way Settings does it: the dose says how many sets."""
+    library.save_settings({"pt_exercises": api._clean_pt([{"name": name, "dose": dose, "section": "strength", "sets": 3}])})
+    return api.with_progress(api.how_to(name), api.current_log(), "Build")
+
+
 def test_a_pt_plank_with_reps_counts_reps(day):
     log("2026-11-01", rows=sets("Side plank with leg lifts", reps=12, n=2))
     card = pt_card("Side plank with leg lifts", "2 x 12 each side")
@@ -378,6 +384,28 @@ def test_a_pt_plank_with_reps_counts_reps(day):
     ("", True), ("As your PT showed you", True)])
 def test_the_pts_dose_decides_if_a_plank_is_timed(day, dose, hold):
     assert pt_card("Side plank", dose)["hold"] is hold
+
+
+@pytest.mark.parametrize("dose", ["3 x 8, 5 s hold", "3 x 8 x 5 s", "3 x 8 hold 5 sec", "3 x 8 each side, 5 sec holds", "3 x 8, short hold at the top",
+                                  "3 x 8, 60 s rest", "3 x 8, rest for 60 s", "3 x 8, 3 s lower", "3 x 8, 5 s hold, 60 s rest", "3 x 8, 20 s hold"])
+def test_reps_with_a_short_hold_or_a_rest_are_still_reps(day, dose):
+    log("2026-11-01", rows=sets("Heel raise", reps=7, n=3))
+    card = pt_form_card("Heel raise", dose)
+    assert (card["hold"], card["sets"], card["timed_reps"]) == (False, 3, False)
+    assert (card["progress"]["last"], card["progress"]["reps"]) == ("7, 7, 7 reps", 8)
+    assert card["rest_secs"] == 60
+
+
+@pytest.mark.parametrize("dose, holds, secs", [
+    ("1 x 4, 30 s hold", 4, 30), ("1 x 4, 20-30 sec each side", 4, 20), ("2 x 3 reps, 1 min hold", 6, 60),   # a timer for each rep
+    ("3 x 30 s hold", 3, 30), ("3 x 20 - 30 s", 3, 20), ("3 x 30 hold", 3, 30), ("8 x 5 s hold", 8, 5), ("3 x 45 s, 90 s rest", 3, 45)])
+def test_long_holds_keep_their_timers(day, dose, holds, secs):
+    card = pt_form_card("Heel raise", dose)
+    assert (card["hold"], card["sets"], card["hold_secs"]) == (True, holds, secs)
+
+
+def test_the_rest_in_a_dose_sets_the_rest_timer(day):
+    assert pt_form_card("Heel raise", "3 x 8, 90 s rest")["rest_secs"] == pt_form_card("Heel raise", "3 x 8, rest 90 s")["rest_secs"] == 90
 
 
 def test_other_planks_and_wall_sits_stay_timed(day):

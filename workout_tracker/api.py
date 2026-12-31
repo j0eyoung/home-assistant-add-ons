@@ -47,7 +47,7 @@ from engine import WorkoutEngine
 from exercises import GUIDES
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-VERSION = "0.20.1"
+VERSION = "0.20.2"
 
 app = FastAPI(title="AI Workout Tracker")
 app.add_middleware(access.Gate)     # the only middleware, so it sees every request before anything else
@@ -103,24 +103,14 @@ def each_side(dose, name, single=False):
 _HOLD = re.compile(r"\bhold\b|\b\d+(?:-\d+)?\s*(?:s|sec|secs|seconds|min|mins)\b", re.I)
 
 
-# A dose that counts reps: "2 x 10", "10 reps", "10 each side", but not 3 x 30" (seconds)
-_REPS = re.compile(r"""\d+\s*[x×]\s*\d+(?:-\d+)?(?![\d-]|\s*["″”'’])|\d+\s*(?:reps?|(?:each|per)\s+(?:side|leg|arm))\b""", re.I)
-
-
-def is_hold(dose, name, from_pt=False):
-    """Timed holds (wall sits, planks, stretches): tracked as check marks, one per hold, not reps.
-
-    With a dose from the user's PT, reps in the dose win over the name: a side plank with leg lifts at "2 x 12" is 12
-    reps. The library gives every exercise the same rep dose, so there a plank is always a hold."""
-    if _HOLD.search(f"{dose or ''} {name}"):
-        return True
-    if from_pt and _REPS.search(dose or ""):
-        return False
-    return any(w in name.lower() for w in ("plank", "wall sit"))
+def is_hold(dose, name):
+    """Timed holds (wall sits, planks, stretches): tracked as check marks, one per hold, not reps. The library gives
+    every exercise the same rep dose, so there a plank is always a hold. A PT's own dose goes through pt_timing()."""
+    return bool(_HOLD.search(f"{dose or ''} {name}")) or any(w in name.lower() for w in ("plank", "wall sit"))
 
 
 _SECS = re.compile(r"(\d+)(?:\s*-\s*\d+)?\s*(s|sec|secs|seconds|min|mins)\b", re.I)
-_REST = re.compile(r"(\d+)\s*(?:s|sec|seconds)\s*rest", re.I)
+_REST = re.compile(r"(\d+)\s*(?:s|sec|seconds)\s*rest|\brest\s*(?:for\s+)?(\d+)\s*(?:s|sec|seconds)\b", re.I)
 
 
 def hold_secs(dose, name=""):
@@ -134,7 +124,31 @@ def hold_secs(dose, name=""):
 
 def rest_secs(dose, hold=False):
     m = _REST.search(dose or "")
-    return int(m.group(1)) if m else (45 if hold else 60)
+    return int(m.group(1) or m.group(2)) if m else (45 if hold else 60)
+
+
+_TIME = r"\d+(?:\s*[-–]\s*\d+)?\s*(?:s|secs?|seconds?|mins?|minutes?)\b"
+_REST_PART = re.compile(rf"{_TIME}\s*(?:of\s+)?rest\b|\brest\s*(?:for\s+)?{_TIME}", re.I)
+# The reps in a dose: "2 x 10", "10 reps", "10 each side". The number in "3 x 30 s", 3 x 30" or "3 x 30 hold" is seconds.
+_REPS = re.compile(r"""\d+\s*[x×]\s*(\d+)(?:\s*[-–]\s*\d+)?
+                       (?!\d|\s*[-–]\s*\d|\s*["″”'’]|\s*(?:s|secs?|seconds?|mins?|minutes?)\b|\s*holds?\b(?!\s*(?:for\s+)?\d))
+                       |(\d+)\s*(?:reps?|(?:each|per)\s+(?:side|leg|arm))\b""", re.I | re.X)
+TIMED_REP_SECS, MAX_TIMED_REPS = 15, 10
+
+
+def pt_timing(dose, name, sets):
+    """(timed holds?, seconds, how many sets or holds) for a dose from the user's PT, where the numbers mean what they say.
+
+    Reps are counted, whatever the name and even with a short hold in each: "2 x 12" on a side plank with leg lifts, or
+    "3 x 8, 5 s hold". A few long holds get a timer each: "1 x 4, 30 s hold" is four of them. Rest is never a hold."""
+    text = _REST_PART.sub("", dose or "")
+    secs, reps = hold_secs(text, name), _REPS.search(text)
+    if not reps:
+        return is_hold(text, name), secs, sets
+    each = sets * int(reps.group(1) or reps.group(2))
+    if _SECS.search(text) and secs >= TIMED_REP_SECS and each <= MAX_TIMED_REPS:
+        return True, secs, each
+    return False, secs, sets
 
 
 # Equipment where you don't track pounds: bodyweight, bands (tension, not lbs), rings, sliders, and so on
@@ -190,12 +204,13 @@ def how_to(name, why=None):
     guide = {"dose": pt["dose"] or "As your PT showed you", "cues": pt.get("cues") or [], "sets": pt.get("sets") or 3} if pt \
         else GUIDES.get(name)
     if guide:
-        hold = is_hold(guide["dose"], name, from_pt=bool(pt))
-        return {"name": name, "dose": guide["dose"], "sets": guide.get("sets", 3), "why": why,
+        dose, sets = guide["dose"], guide.get("sets", 3)
+        hold, secs, count = pt_timing(dose, name, sets) if pt else (is_hold(dose, name), hold_secs(dose, name), sets)
+        return {"name": name, "dose": dose, "sets": count, "why": why, "timed_reps": count != sets,
                 "images": guide.get("images", []), "image_note": guide.get("image_note"),
                 "steps": guide["cues"], "tips": [], "safe": True, "warning": None, "weighted": False,
-                "hold": hold, "hold_secs": hold_secs(guide["dose"], name), "rest_secs": rest_secs(guide["dose"], hold),
-                "each_side": each_side(guide["dose"], name), "pt": bool(pt)}
+                "hold": hold, "hold_secs": secs, "rest_secs": rest_secs(dose, hold),
+                "each_side": each_side(dose, name), "pt": bool(pt)}
     entry = get_library()["by_name"].get(name)
     if entry:
         return library_card(entry, why)
