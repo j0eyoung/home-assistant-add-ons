@@ -360,6 +360,41 @@ def test_a_timed_pt_exercise_keeps_its_seconds(day):
     assert card["hold_secs"] == 30 and card["progress"]["last"] == "45 s, 45 s, 45 s"
 
 
+def pt_card(name, dose):
+    library.save_settings({"pt_exercises": [{"name": name, "dose": dose, "cues": [], "days": [], "section": "strength", "sets": 2}]})
+    return api.with_progress(api.how_to(name), api.current_log(), "Build")
+
+
+def test_a_pt_plank_with_reps_counts_reps(day):
+    log("2026-11-01", rows=sets("Side plank with leg lifts", reps=12, n=2))
+    card = pt_card("Side plank with leg lifts", "2 x 12 each side")
+    assert not card["hold"] and card["each_side"] and card["sets"] == 2 and card["rest_secs"] == 60
+    assert (card["progress"]["last"], card["progress"]["reps"]) == ("12, 12 reps", 12)
+
+
+@pytest.mark.parametrize("dose, hold", [
+    ("2 x 10", False), ("2 x 8-10 each side", False), ("10 reps", False), ("10 per side", False),
+    ("3 x 30 s hold", True), ("2 x 20-30 sec each", True), ('3 x 30"', True), ('3 x 20-30"', True),
+    ("", True), ("As your PT showed you", True)])
+def test_the_pts_dose_decides_if_a_plank_is_timed(day, dose, hold):
+    assert pt_card("Side plank", dose)["hold"] is hold
+
+
+def test_other_planks_and_wall_sits_stay_timed(day):
+    """The library gives every exercise the same rep dose, so its planks go by name."""
+    assert "x 10-12" in api.how_to("Plank")["dose"]
+    assert api.how_to("Plank")["hold"] and api.how_to("Wall Sit")["hold"] and api.how_to("Wall Sits (45s)")["hold"]
+
+
+def test_a_pt_plank_takes_a_core_slot(day):
+    strength_day(day, "legs")
+    before = api.todays_workout()
+    pt_card("Side plank with leg lifts", "2 x 12 each side")
+    after = api.todays_workout()
+    assert len(extras(after, "core")) == len(extras(before, "core")) - 1
+    assert after["strength"][:3] == engine.BASE_CORE + ["Side plank with leg lifts"]
+
+
 def test_an_easy_week_drops_a_lift_before_core(day):
     d = strength_day(day, "legs", BLOCK + datetime.timedelta(days=21))
     assert planner.day_plan(d, SNOW)["phase"] == "Easy week"

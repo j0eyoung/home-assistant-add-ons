@@ -47,7 +47,7 @@ from engine import WorkoutEngine
 from exercises import GUIDES
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-VERSION = "0.20.0"
+VERSION = "0.20.1"
 
 app = FastAPI(title="AI Workout Tracker")
 app.add_middleware(access.Gate)     # the only middleware, so it sees every request before anything else
@@ -103,9 +103,20 @@ def each_side(dose, name, single=False):
 _HOLD = re.compile(r"\bhold\b|\b\d+(?:-\d+)?\s*(?:s|sec|secs|seconds|min|mins)\b", re.I)
 
 
-def is_hold(dose, name):
-    """Timed holds (wall sits, planks, stretches): tracked as check marks, one per hold, not reps."""
-    return bool(_HOLD.search(f"{dose or ''} {name}")) or any(w in name.lower() for w in ("plank", "wall sit"))
+# A dose that counts reps: "2 x 10", "10 reps", "10 each side", but not 3 x 30" (seconds)
+_REPS = re.compile(r"""\d+\s*[x×]\s*\d+(?:-\d+)?(?![\d-]|\s*["″”'’])|\d+\s*(?:reps?|(?:each|per)\s+(?:side|leg|arm))\b""", re.I)
+
+
+def is_hold(dose, name, from_pt=False):
+    """Timed holds (wall sits, planks, stretches): tracked as check marks, one per hold, not reps.
+
+    With a dose from the user's PT, reps in the dose win over the name: a side plank with leg lifts at "2 x 12" is 12
+    reps. The library gives every exercise the same rep dose, so there a plank is always a hold."""
+    if _HOLD.search(f"{dose or ''} {name}"):
+        return True
+    if from_pt and _REPS.search(dose or ""):
+        return False
+    return any(w in name.lower() for w in ("plank", "wall sit"))
 
 
 _SECS = re.compile(r"(\d+)(?:\s*-\s*\d+)?\s*(s|sec|secs|seconds|min|mins)\b", re.I)
@@ -145,7 +156,7 @@ def pt_for_day(d):
 
 # Core work, recognised by its name
 _CORE_WORK = re.compile(r"\bcore\b|\bt[v]?as?\b|transvers|pelvic|kegel|dead ?bug|bird[- ]?dog|pallof|heel slide|"
-                        r"\bbridges?\b|\babs?\b|abdom|brac(?:e|ing)\b|leaky|canister", re.I)
+                        r"\bbridges?\b|\bplanks?\b|\babs?\b|abdom|brac(?:e|ing)\b|leaky|canister", re.I)
 
 
 def pt_core(d, resting=()):
@@ -179,11 +190,11 @@ def how_to(name, why=None):
     guide = {"dose": pt["dose"] or "As your PT showed you", "cues": pt.get("cues") or [], "sets": pt.get("sets") or 3} if pt \
         else GUIDES.get(name)
     if guide:
+        hold = is_hold(guide["dose"], name, from_pt=bool(pt))
         return {"name": name, "dose": guide["dose"], "sets": guide.get("sets", 3), "why": why,
                 "images": guide.get("images", []), "image_note": guide.get("image_note"),
                 "steps": guide["cues"], "tips": [], "safe": True, "warning": None, "weighted": False,
-                "hold": is_hold(guide["dose"], name), "hold_secs": hold_secs(guide["dose"], name),
-                "rest_secs": rest_secs(guide["dose"], is_hold(guide["dose"], name)),
+                "hold": hold, "hold_secs": hold_secs(guide["dose"], name), "rest_secs": rest_secs(guide["dose"], hold),
                 "each_side": each_side(guide["dose"], name), "pt": bool(pt)}
     entry = get_library()["by_name"].get(name)
     if entry:
