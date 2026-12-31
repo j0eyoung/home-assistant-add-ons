@@ -47,7 +47,7 @@ from engine import WorkoutEngine
 from exercises import GUIDES
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-VERSION = "0.19.0"
+VERSION = "0.20.0"
 
 app = FastAPI(title="AI Workout Tracker")
 app.add_middleware(access.Gate)     # the only middleware, so it sees every request before anything else
@@ -152,6 +152,25 @@ def pt_core(d, resting=()):
     """Core exercises from the PT that go with strength on this date."""
     return [p for p in pt_for_day(d) if p.get("section") == "strength" and p["name"] not in resting
             and _CORE_WORK.search(p["name"])]
+
+
+_PLANK = re.compile(r"\bplank|side bridge", re.I)
+
+
+def is_core(name):
+    """Core control moves, which keep to their dose instead of adding reps every time."""
+    return name in engine_mod.BASE_CORE or bool(engine_mod.core_family(name) or _PLANK.search(name))
+
+
+def core_step(name):
+    """(the harder step the user chose for a core move, 0 = just the dose; the day it began)"""
+    s = (library.load_settings().get("core_steps") or {}).get(name) or {}
+    return int(s.get("step") or 0), s.get("since")
+
+
+def _save_core_step(name, step):
+    steps = library.load_settings().get("core_steps") or {}
+    library.save_settings({"core_steps": {**steps, name: {"step": step, "since": history.local_today()}}})
 
 
 def how_to(name, why=None):
@@ -340,6 +359,16 @@ def with_progress(card, last, phase):
     if card.get("pt"):
         card["progress"] = progression.pt_dose(date, sets, card.get("dose"), bothered=card["name"] in back,
                                                hold_secs=card["hold_secs"] if card.get("hold") else None)
+    elif is_core(card["name"]):
+        ladder = progression.core_ladder(card.get("hold"))
+        step, since = core_step(card["name"])
+        taken = ladder[:step]
+        card["sets"] += sum(s.get("sets", 0) for s in taken)
+        card["progress"], offer = progression.suggest_core(
+            history.recent_sessions(DB_PATH, card["name"], progression.CORE_SESSIONS), card.get("dose"), card["sets"],
+            len(taken), since, phase, last.get("rpe"), last.get("kidney_flank_pain"), last.get("pelvic_floor_tightness"),
+            hold=bool(card.get("hold")), secs=card.get("hold_secs") or 30, bothered=card["name"] in back)
+        card["core"] = {"step": len(taken), "how": [s["how"] for s in taken if s.get("how")], "offer": offer}
     else:
         card["progress"] = suggest(date, sets, phase, last.get("rpe"), last.get("kidney_flank_pain"),
                                    last.get("pelvic_floor_tightness"), equipment=card.get("equipment"),
@@ -405,6 +434,7 @@ def plan():
         # a ski readiness check every two weeks until opening day
         "ski_due": bool(season and season.get("days", 0) > 0 and insights.ski_status(DB_PATH, datetime.date.fromisoformat(today))["due"]),
         "phase": phase,
+        "timer_alerts": timer_alerts(),      # the page hands its timers over, for when the phone locks
         # for the letterhead: what kind of day this is, and which week of a coach's 4-week plan
         "day": _day_line(today),
         # exercises sitting out because they bothered you, shown greyed at the end of the strength list
@@ -1210,6 +1240,8 @@ def pause_exercise(p: PauseRequest):
            if not (b.get("name") == name and b.get("date") == today.isoformat())]
     log.append({"name": name, "date": today.isoformat()})
     library.save_settings({"paused": all_p, "bothered_log": log[-500:]})
+    if core_step(name)[0]:                       # a core move comes back one step easier
+        _save_core_step(name, core_step(name)[0] - 1)
     return {"ok": True, "until": all_p[p.name.strip()[:120]]["until"]}
 
 
@@ -1219,6 +1251,25 @@ def unpause_exercise(p: PauseRequest):
     all_p.pop(p.name, None)
     library.save_settings({"paused": all_p})
     return {"ok": True}
+
+
+class CoreStep(BaseModel):
+    name: str
+    step: int
+
+
+@app.post("/api/exercise/step")
+def set_core_step(s: CoreStep):
+    """The user tapped a harder step on a core move, or went back to an easier one. Up only when it is on offer."""
+    w = plan()
+    card = next((c for c in w["strength"] if c["name"] == s.name and c.get("core")), None)
+    if not card:
+        raise HTTPException(404, "That core move isn't in today's plan.")
+    now, offer = card["core"]["step"], card["core"]["offer"]
+    if not (0 <= s.step < now or (offer and s.step == offer["step"])):
+        raise HTTPException(409, "That step isn't on offer right now.")
+    _save_core_step(s.name, s.step)
+    return {"ok": True, "step": s.step}
 
 
 class CheckIn(BaseModel):
@@ -1487,24 +1538,26 @@ def ha_refresh():
     """Pushes today's workout and the streak to Home Assistant (sensor.workout_today, sensor.workout_streak)."""
     if not ha.available():
         return
-    today = history.local_today()
     w = todays_workout()
-    day = planner.day_plan(datetime.date.fromisoformat(today), selected_sports())
-    done = today in _logged_dates()
-    if done:
-        state = "Done"
-    elif w.get("cardio_type") == "recovery" or day["focus"] in ("rest", "recovery"):
-        state = "Rest day" if day["focus"] == "rest" else "Recovery day"
-    elif day["focus"] == "cardio":
-        state = f"Cardio: {w.get('cardio_minutes')} min {w.get('cardio_type')}"
-    else:
-        state = f"Strength: {day.get('theme_label') or 'strength'}"
+    done = history.local_today() in _logged_dates()
+    state = _today_in_words(w, done)
     ha.set_state("sensor.workout_today", state, {
         "friendly_name": "Today's workout", "icon": "mdi:dumbbell", "done": done,
         "checked_in": bool(history.get_checkin(DB_PATH)), "exercises": w.get("strength", []), "cardio": w.get("cardio", "")})
     n = streak()
     ha.set_state("sensor.workout_streak", n, {"friendly_name": "Workout streak", "icon": "mdi:fire",
                                               "unit_of_measurement": "days"})
+
+
+def _today_in_words(w, done):
+    if done:
+        return "Done"
+    day = planner.day_plan(datetime.date.fromisoformat(history.local_today()), selected_sports())
+    if w.get("cardio_type") == "recovery" or day["focus"] in ("rest", "recovery"):
+        return "Rest day" if day["focus"] == "rest" else "Recovery day"
+    if day["focus"] == "cardio":
+        return f"Cardio: {w.get('cardio_minutes')} min {w.get('cardio_type')}"
+    return f"Strength: {day.get('theme_label') or 'strength'}"
 
 
 def _ha_refresh_soon():
@@ -1518,6 +1571,85 @@ def _quietly(fn):
         print(f"Home Assistant update failed: {e}", flush=True)
 
 
+# --- The morning check-in reminder, with a button that checks in for you ---------------------------------------------
+
+CHECKIN_TAG = "workout-checkin"               # the reply takes the reminder's place on the phone
+CHECKIN_ACTION = "WORKOUT_CHECKIN_SAME"       # + _<day>_<score 1>_<score 2>: exactly what the button says
+TEST_ACTION = "WORKOUT_CHECKIN_TEST"
+SAME_SCORES_DAYS = 3                          # older scores say little about today, so there is no button for them
+
+
+def _phone():
+    """The phone picked in Settings for the reminders, or None."""
+    return (library.load_settings().get("reminder") or {}).get("service") if ha.available() else None
+
+
+def _same_scores():
+    """What "Same as yesterday" stands for this morning: (its words, score 1, score 2), or None."""
+    today = datetime.date.fromisoformat(history.local_today())
+    last = current_log((today - datetime.timedelta(days=1)).isoformat())
+    if not last["scored_on"]:
+        return None
+    day = datetime.date.fromisoformat(last["scored_on"])
+    if (today - day).days > SAME_SCORES_DAYS:
+        return None
+    one, two = last["kidney_flank_pain"] or 1, last["pelvic_floor_tightness"] or 1
+    name = "yesterday" if (today - day).days == 1 else day.strftime("%A")
+    return f"Same as {name} ({one} and {two})", one, two
+
+
+def _checkin_buttons(test=False):
+    same = _same_scores()
+    buttons = []
+    if same:
+        action = TEST_ACTION if test else f"{CHECKIN_ACTION}_{history.local_today().replace('-', '')}_{same[1]}_{same[2]}"
+        buttons.append({"action": action, "title": same[0]})
+    elif test:
+        buttons.append({"action": TEST_ACTION, "title": "Same as yesterday"})
+    if ha.panel_url():
+        buttons.append({"action": "URI", "title": "Set my scores", "uri": ha.panel_url()})
+    return {"tag": CHECKIN_TAG, "actions": buttons}
+
+
+def _on_button(data):
+    """A button was tapped on a phone notification. Home Assistant tells every listener, so most aren't for this app."""
+    action, phone = str(data.get("action") or ""), _phone()
+    if action == TEST_ACTION and phone:
+        ha.notify(phone, "The button works", "This was a test, so nothing was saved.", {"tag": CHECKIN_TAG})
+        return
+    m = re.fullmatch(CHECKIN_ACTION + r"_(\d{8})_(\d{1,2})_(\d{1,2})", action)
+    if not m:
+        return
+    today = history.local_today()
+    if m[1] != today.replace("-", ""):
+        title, text = "Nothing saved", "That reminder was from another day. Open the app to check in for today."
+    elif history.get_checkin(DB_PATH, today):
+        title, text = "Already checked in", "You'd checked in today, so your scores stay as they are."
+    else:
+        history.save_checkin(DB_PATH, int(m[2]), int(m[3]), today)
+        title = f"Checked in: {int(m[2])} and {int(m[3])}"
+        text = f"Today: {_today_in_words(todays_workout(), today in _logged_dates())}."
+        _ha_refresh_soon()
+    if phone:
+        ha.notify(phone, title, text, {"tag": CHECKIN_TAG})
+
+
+def _listen_for_buttons():
+    wait = 5
+    while True:
+        if not _phone():
+            time.sleep(15)
+            continue
+        began = time.monotonic()
+        try:
+            for data in ha.events("mobile_app_notification_action"):
+                _quietly(lambda: _on_button(data))
+        except Exception as e:
+            print(f"Notification buttons: lost the connection to Home Assistant ({type(e).__name__}), trying again.", flush=True)
+        wait = 5 if time.monotonic() - began > 300 else min(wait * 2, 300)
+        time.sleep(wait)
+
+
 def _maybe_remind():
     r = library.load_settings().get("reminder") or {}
     if not (r.get("enabled") and r.get("service") and ha.available()):
@@ -1529,8 +1661,88 @@ def _maybe_remind():
     if history.get_checkin(DB_PATH) or today in _logged_dates():
         return
     ha.notify(r["service"], "How do you feel today?",
-              "Tap to log your morning check-in scores. Today's plan adapts to them.")
+              "Tap to log your morning check-in scores. Today's plan adapts to them.", _checkin_buttons())
     library.save_settings({"reminder": {**r, "sent": today}})
+
+
+def routine_reminder():
+    r = library.load_settings().get("routine_reminder") or {}
+    return {"enabled": bool(r.get("enabled", True)), "time": r.get("time", "20:00"), "sent": r.get("sent")}
+
+
+def _maybe_routine_reminder():
+    """Once an evening: a reminder if part of the daily core routine isn't ticked yet."""
+    r, phone, now = routine_reminder(), _phone(), history.local_now()
+    today = now.date().isoformat()
+    if not (r["enabled"] and phone) or r["sent"] == today or now.strftime("%H:%M") < r["time"]:
+        return
+    names = todays_workout()["warmup"]
+    ticked = history.routine_ticks(DB_PATH, today, today).get(today, {}).get("done", set())
+    left = sum(1 for n in names if n not in ticked)
+    if left:
+        ha.notify(phone, "Your daily core routine", ("Nothing is ticked yet today." if left == len(names) else
+                  f"{left} of {len(names)} still to do today.") + " Tap to open it and tick off what you've done.",
+                  {"tag": "workout-routine"})
+    library.save_settings({"routine_reminder": {**r, "sent": today}})
+
+
+# --- Rest and hold timers that reach a locked phone -------------------------------------------------------------------
+# A locked phone stops the page, and its timer with it. So the page hands each timer to the add-on as well, and takes it
+# back just before the end if the screen is still on. Otherwise the add-on sends a notification.
+
+_timers = {}
+_timers_lock = threading.Lock()
+
+
+def timer_alerts():
+    return bool(library.load_settings().get("timer_alerts", True)) and bool(_phone())
+
+
+def _drop_timer(tid):
+    with _timers_lock:
+        t = _timers.pop(tid, None)
+    if t:
+        t.cancel()
+
+
+def _timer_done(tid, kind):
+    with _timers_lock:
+        if _timers.pop(tid, None) is None:
+            return
+    phone = _phone()
+    if phone:
+        title, text = ("Time's up", "Your hold is done.") if kind == "hold" else ("Rest is over", "Time for your next set.")
+        # it has to arrive now or not at all: high priority on Android, time-sensitive on iPhone
+        _quietly(lambda: ha.notify(phone, title, text, {
+            "tag": "workout-timer", "ttl": 0, "priority": "high", "channel": "Workout timer", "importance": "high",
+            "timeout": 60, "push": {"interruption-level": "time-sensitive"}}))
+
+
+class PhoneTimer(BaseModel):
+    id: str
+    secs: int = 0
+    kind: str = "rest"
+
+
+@app.post("/api/timer")
+def start_phone_timer(t: PhoneTimer):
+    """Starts (or, with the same id, restarts) the add-on's copy of the page's timer."""
+    tid = t.id[:40]
+    _drop_timer(tid)
+    if not timer_alerts() or len(_timers) >= 20:
+        return {"ok": False}
+    timer = threading.Timer(max(1, min(t.secs, 1800)), _timer_done, (tid, t.kind))
+    timer.daemon = True
+    with _timers_lock:
+        _timers[tid] = timer
+    timer.start()
+    return {"ok": True}
+
+
+@app.post("/api/timer/cancel")
+def cancel_phone_timer(t: PhoneTimer):
+    _drop_timer(t.id[:40])
+    return {"ok": True}
 
 
 # --- At the PT office: when your phone enters the PT zone, a reminder to ask about new exercises ---------------------
@@ -1594,11 +1806,13 @@ def _start_ha_loop():
                 _quietly(ha_refresh)
                 _quietly(_water_sensor)
                 _quietly(_maybe_remind)
+                _quietly(_maybe_routine_reminder)
                 _quietly(_maybe_water_nudge)
                 _quietly(lambda: wellness.sync_from_ha(DB_PATH))   # new scale / BP readings (e.g. Withings)
             tick += 1
             time.sleep(60)
     threading.Thread(target=loop, daemon=True).start()
+    threading.Thread(target=_listen_for_buttons, daemon=True).start()
 
 
 @app.get("/api/ha")
@@ -1608,6 +1822,8 @@ def ha_info():
     up = ha.available()
     return {"available": up, "services": ha.notify_services() if up else [],
             "reminder": {"enabled": bool(r.get("enabled")), "time": r.get("time", "07:30"), "service": r.get("service", "")},
+            "routine": {k: v for k, v in routine_reminder().items() if k != "sent"},
+            "timer_alerts": bool(library.load_settings().get("timer_alerts", True)),
             "persons": ha.persons() if up else [],
             "pt_visit": {"enabled": bool(v.get("enabled")), "address": v.get("address", ""), "label": v.get("label", ""),
                          "lat": v.get("lat"), "lon": v.get("lon"), "radius": int(v.get("radius") or 150),
@@ -1690,14 +1906,26 @@ class Reminder(BaseModel):
     enabled: bool
     time: str = "07:30"
     service: str = ""
+    routine_enabled: bool | None = None
+    routine_time: str | None = None
+    timer_alerts: bool | None = None
 
 
 @app.post("/api/ha/reminder")
 def save_reminder(r: Reminder):
-    if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", r.time):
+    evening = routine_reminder()
+    if r.routine_enabled is not None:
+        evening["enabled"] = r.routine_enabled
+    if r.routine_time is not None:
+        evening["time"] = r.routine_time
+    if not all(re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", t) for t in (r.time, evening["time"])):
         raise HTTPException(400, "Use a time like 07:30.")
     old = library.load_settings().get("reminder") or {}
-    library.save_settings({"reminder": {**old, "enabled": r.enabled, "time": r.time, "service": r.service.strip()}})
+    patch = {"reminder": {**old, "enabled": r.enabled, "time": r.time, "service": r.service.strip()},
+             "routine_reminder": evening}
+    if r.timer_alerts is not None:
+        patch["timer_alerts"] = r.timer_alerts
+    library.save_settings(patch)
     return ha_info()
 
 
@@ -1707,7 +1935,8 @@ def ha_test():
     if not r.get("service"):
         raise HTTPException(400, "Pick your phone first.")
     try:
-        ha.notify(r["service"], "Workout reminder test", "This is how your morning check-in reminder will look.")
+        ha.notify(r["service"], "How do you feel today? (test)", "This is how your morning check-in reminder will look. "
+                  "Try the first button: a reply means it works. Nothing is saved.", _checkin_buttons(test=True))
         _quietly(ha_refresh)
         return {"ok": True}
     except Exception as e:

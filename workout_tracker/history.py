@@ -330,6 +330,18 @@ def last_session(db_path, exercise):
     return row[0], [{"weight": w, "reps": r} for w, r in rows]
 
 
+def recent_sessions(db_path, exercise, limit=2):
+    """The last few days an exercise was done, newest first: [(date, [{weight, reps}])]."""
+    conn = sqlite3.connect(db_path)
+    rows = conn.execute("SELECT date, weight_lbs, reps FROM workout_sets WHERE exercise = ? AND done = 1 "
+                        "ORDER BY date DESC, set_number, id", (exercise,)).fetchall()
+    conn.close()
+    days = {}
+    for d, w, r in rows:
+        days.setdefault(d, []).append({"weight": w, "reps": r})
+    return list(days.items())[:limit]
+
+
 def logged_exercises(db_path):
     conn = sqlite3.connect(db_path)
     names = [r[0] for r in conn.execute(

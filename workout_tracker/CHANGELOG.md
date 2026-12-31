@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.20.0 - Harder Steps, Not More Reps
+
+### 🌟 Features
+* **Core moves keep to their dose.** Dead bugs, bird-dogs, Pallof presses, heel slides and timed core holds no longer get more reps or seconds every session (they used to climb to 30 reps). After two sessions in a row with every set at the top of the dose, and both symptom scores at 3 or lower, the card offers a harder step: slower reps, then one more set, then a 5-second pause. Holds get one more hold. Nothing changes until you tap "Take this step", you can go back a step any time, and "Bothered me" takes you back one. After the last step, it's time to ask your PT.
+* **Check in from the notification.** The morning reminder now has a "Same as yesterday" button that shows the scores it will save. A short reply tells you it worked and what today's plan is. It never overwrites a check-in, and yesterday's reminder can't check you in today. On an iPhone, press and hold the notification to see the buttons.
+* **An evening reminder for the daily core routine,** at 8 pm, only when something isn't ticked yet. Change the time or turn it off in Settings › Home Assistant.
+* **Rest and hold timers reach a locked phone.** When a timer ends while the screen is off, your phone gets a notification. With the screen on, it beeps as before.
+
+### 🔧 Improvements
+* **All three use the phone picked for the morning reminder,** and the evening reminder and timer notifications are on once a phone is picked. "Send a test" now sends the real reminder with its buttons, so you can try them without saving anything.
+* **The coach sees which step each core move is on.**
+* **The tests now run before each release.** If one fails, that version of the add-on isn't published.
+
+### 🐞 Fixes
+* **The page updates with the add-on again.** After 0.19.0, a phone could keep showing the old page for a while.
+
 ## 0.19.0 - Core First, and Plans That Build Up
 
 ### 🌟 Features
