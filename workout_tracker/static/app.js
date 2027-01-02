@@ -438,6 +438,10 @@ function checkinCard(p) {
   const saved = p.checkin;
   if (saved && !state.ckEdit) {
     // the scores sit on the letterhead (tap them to change); only say so when they turned the day into recovery
+    if (p.pt_first) {
+      return p.pt_first.easy === "scores" ? `<div class="card season"><strong>Easy day</strong><div class="sub">This morning's scores are high, so the walk is short.
+        PT stays on: keep it gentle, and stop anything that makes it worse.</div></div>` : "";
+    }
     return p.cardio?.type === "recovery"
       ? `<div class="card season"><strong>Recovery day</strong><div class="sub">This morning's scores made today gentle recovery work.</div></div>` : "";
   }
@@ -621,7 +625,7 @@ function focusStrip(p, step) {
 }
 
 const finishLabel = (p) => !p.pt_first ? "Cardio and finish" : p.cooldown?.cards?.length ? "Cool-down and finish" : "Finish";
-const WALK_NAMES = { walk: "Walk", bike: "Ride", row: "Row", run: "Run", swim: "Swim" };
+const WALK_NAMES = { walk: "Walk", recovery: "Easy walk", bike: "Ride", row: "Row", run: "Run", swim: "Swim" };
 const leadName = (p, n) => n === DAILY_STEP ? "Daily non-negotiables" : n === WALK_STEP ? WALK_NAMES[p.cardio.type] || "Cardio" : p.pt_first.app;
 
 // One of the "PT first" steps: the walk with its minutes, or the other PT program, each with a tick
@@ -661,7 +665,7 @@ function focusToday(p) {
   } else {
     const ex = exerciseFor(step);
     const doneHere = setsDone(step);
-    body = `<div class="focus-pos">${p.pt_first ? "PT exercise" : "Move"} ${i - lead + 1} of ${moves}</div>
+    body = `<div class="focus-pos">${p.pt_first && ex.pt ? "PT exercise" : "Move"} ${i - lead + 1} of ${moves}</div>
       <div class="sheet focus-card">${strengthCard(ex, `${strengthNo(p)}.${i - lead + 1}`)}</div>
       <div class="focus-nav">${prev}
         <button type="button" class="btn${doneHere ? " primary" : ""}" data-act="focus-go" data-v="${esc(steps[i + 1])}">${esc(nextLabel(steps[i + 1]))}${I.next}</button></div>
@@ -713,7 +717,7 @@ function renderToday() {
     <h2 class="sec"><span class="n">${sn - 1}</span>Daily non-negotiables<span class="meta" id="meta-warmup">${warmupCount(p)}</span></h2>
     <div class="sheet">${p.warmup.map((e) => warmupCard(e)).join("")}</div>
 
-    <h2 class="sec"><span class="n">${sn}</span>${p.pt_first ? "PT exercises" : "Strength &amp; stability"}<span class="meta" id="meta-strength">${strengthCount(p)}</span></h2>
+    <h2 class="sec"><span class="n">${sn}</span>${!p.pt_first ? "Strength &amp; stability" : main.every((e) => e.pt) ? "PT exercises" : "PT exercises, then strength"}<span class="meta" id="meta-strength">${strengthCount(p)}</span></h2>
     ${p.pt_first && !main.length && !state.extras.length ? noPtToday() : ""}
     <div class="sheet">
     ${main.map((e, i) => strengthCard(e, `${sn}.${i + 1}`)).join("")}
@@ -1851,7 +1855,7 @@ async function renderWeek() {
     </div>
     <p class="small muted" style="margin:0 0 8px">${esc(range)} · <strong>${esc(w.phase)}</strong>${w.block_week ? ` · week ${w.block_week.n} of your 4-week plan` : ""}</p>
     ${w.pt_focus ? `<div class="card season"><strong>PT first until ${esc(formatDate(w.pt_focus.until))}</strong>
-      <div class="sub">A walk, then ${w.pt_focus.app ? `${esc(w.pt_focus.app)}, then ` : ""}your PT's exercises. Your usual ${w.block ? "4-week " : ""}plan comes back after that.</div>
+      <div class="sub">Every day: a walk, then ${w.pt_focus.app ? `${esc(w.pt_focus.app)}, then ` : ""}your daily routine and your PT's exercises. Your usual ${w.block ? "4-week " : ""}plan comes back after that.</div>
       <div class="row-actions"><button type="button" class="btn link small" data-act="goto-sec" data-v="settings" data-sec="PT first">Change or end it</button></div></div>` : ""}
     ${w.block ? `<div class="card"><strong>Your 4-week plan</strong>${w.block.goal ? `<div class="sub">${esc(w.block.goal)}</div>` : ""}
       ${blockWeeks(w.block, true)}
@@ -1869,7 +1873,7 @@ async function renderWeek() {
       <div class="week-head"><strong>${esc(d.weekday)}</strong> <span class="muted">${esc(formatDate(d.date))}</span>
         <span class="badge">${esc(d.label)}</span>${badge[d.status] ? `<span class="badge${d.status === "missed" ? " bad" : ""}">${badge[d.status]}</span>` : ""}</div>
       ${d.theme_label ? `<div class="sub">${esc(d.focus === "cardio" ? "Cardio " : "")}${esc(d.theme_label)}${d.replanned ? " · moved up after a skipped day" : ""}</div>` : ""}
-      ${d.cardio_text && d.focus === "cardio" ? `<div><strong>${esc(d.cardio_text)}</strong>${d.machine ? ` on the ${esc(d.machine)}` : ""}${d.long ? " (long and easy)" : ""}</div>` : ""}
+      ${d.cardio_text && (d.focus === "cardio" || d.pt_first) ? `<div><strong>${esc(d.cardio_text)}</strong>${d.machine ? ` on the ${esc(d.machine)}` : ""}${d.long ? " (long and easy)" : ""}</div>` : ""}
       ${d.machine_locked ? `<div class="small muted">Your plan has a cardio machine here: walking until it unlocks.</div>` : ""}
       ${d.strength?.length ? `<div class="sub">${esc(d.strength.slice(0, 6).join(", "))}${d.strength.length > 6 ? "…" : ""}</div>` : ""}
       <div class="small muted">${esc(d.mind)}</div>
@@ -2179,12 +2183,14 @@ function ptSection(list) {
 function ptFocusCard(s) {
   const f = s.pt_focus;
   if (!f) return "";
+  const someDays = (s.pt_exercises || []).filter((x) => x.days?.length).length;
   return `<h2>PT first</h2>
     <div class="card">
       <label class="toggle"><input type="checkbox" id="pf-on" ${f.enabled ? "checked" : ""}> Put PT first for a while</label>
-      <p class="small muted" style="margin:2px 0 8px">Each training day is your walk, your other PT program, your daily routine and your PT's exercises, then a cool-down
-        with your vibration board and inversion table. The app's own lifts sit out until after the last day. Rest and recovery days don't change.</p>
+      <p class="small muted" style="margin:2px 0 8px">Every day is your walk, your other PT program, your daily routine and your PT's exercises, then a cool-down with your
+        vibration board and inversion table. Rest and recovery days are in too, with a shorter, easier walk. The app's own lifts sit out until after the last day.</p>
       ${s.pt_exercises?.length ? "" : `<p class="small" style="margin:0 0 8px">You haven't added any PT exercises yet. Add them above, or these days will be only your walk and your daily routine.</p>`}
+      ${someDays ? `<p class="small" style="margin:0 0 8px">${someDays === 1 ? "One of your PT exercises shows" : `${someDays} of your PT exercises show`} only on some days. Edit ${someDays === 1 ? "it" : "them"} above if you do ${someDays === 1 ? "it" : "them"} every day.</p>` : ""}
       <label class="sub" for="pf-until">Last day</label>
       <input type="date" id="pf-until" class="code-input" style="width:100%" min="${esc(f.min)}" max="${esc(f.max)}" value="${esc(f.until)}">
       <label class="sub" for="pf-app" style="display:block;margin-top:8px">Another PT program on your phone (optional)</label>

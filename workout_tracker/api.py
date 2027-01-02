@@ -47,7 +47,7 @@ from engine import WorkoutEngine
 from exercises import GUIDES
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-VERSION = "0.21.0"
+VERSION = "0.21.1"
 
 app = FastAPI(title="AI Workout Tracker")
 app.add_middleware(access.Gate)     # the only middleware, so it sees every request before anything else
@@ -311,9 +311,14 @@ def _generate(date_iso):
         season_phase=day.get("season_phase"), machines=readiness.status(), lifts_from=planner.lifts_from(d),
         last_cardio=lambda kind: history.last_cardio(DB_PATH, kind, date_iso, engine_mod.LAYOFF_DAYS),
         pt_core=len(pt_core(d, resting)))
-    if day.get("pt_first") and w.get("cardio_type") != "recovery":
-        # PT first: the walk, the other PT program and the PT's exercises; the app's own picks sit out
-        w.update(strength=[], accessories=[], pt_first=True, pt_app=planner.pt_focus(d).get("app") or "")
+    if day.get("pt_first"):
+        # PT first, every day: the walk, the other PT program and the PT's exercises. The app's own picks sit out, unless
+        # the coach made this a strength day and the symptoms allow it: then the lifts follow the PT work
+        w.update(pt_first=True, pt_app=planner.pt_focus(d).get("app") or "")
+        if day["focus"] != "strength" or w.get("cardio_type") == "recovery":
+            w.update(strength=[], accessories=[])
+        if w.get("cardio_type") == "recovery":
+            w["cardio"] = f"{w['cardio_minutes']} min: Light walking, at a pace where you can talk in full sentences."
     if gsig["level"] == "lighter" and w.get("cardio_type") != "recovery":
         # Garmin says go lighter: one fewer extra and about a quarter less cardio
         engine_mod.drop_an_extra(w)
@@ -323,7 +328,7 @@ def _generate(date_iso):
                                     "why": "lighter day from your Garmin data"}])
     # Your PT's exercises for this weekday: daily ones join the non-negotiables, the rest go with strength, right after
     # the two base core moves so they come before the lifts
-    at = sum(1 for n in w["strength"] if n in engine_mod.BASE_CORE) or len(w["strength"])
+    at = 0 if day.get("pt_first") else sum(1 for n in w["strength"] if n in engine_mod.BASE_CORE) or len(w["strength"])
     for p in pt_for_day(d):
         if p.get("section") == "strength":
             if p["name"] not in w["strength"]:
@@ -429,7 +434,7 @@ def _day_line(today):
     d = datetime.date.fromisoformat(today)
     day = planner.day_plan(d, selected_sports())
     found = planner.block_week(d) if planner.block(d) else None
-    return {"focus": day["focus"], "label": day.get("theme_label") if day["focus"] == "strength" else planner.label(day),
+    return {"focus": day["focus"], "label": day.get("theme_label") if day["focus"] == "strength" and not day.get("pt_first") else planner.label(day),
             "block_week": found[0] + 1 if found else None}
 
 
@@ -489,7 +494,9 @@ def plan():
         "cardio": {"text": w["cardio"], "minutes": w.get("cardio_minutes"), "note": w.get("cardio_note"),
                    "type": w.get("cardio_type")},
         # a "PT first" day: the page starts with the walk, then the other PT program, then the PT's exercises
-        "pt_first": {"until": planner.pt_focus(datetime.date.fromisoformat(today))["until"], "app": w["pt_app"]}
+        # ("easy" says why the walk is short: this morning's "scores", or a "planned" rest or recovery day)
+        "pt_first": {"until": planner.pt_focus(datetime.date.fromisoformat(today))["until"], "app": w["pt_app"],
+                     "easy": None if w.get("cardio_type") != "recovery" else "scores" if safety.recovery_needed(kidney, pf) else "planned"}
                     if w.get("pt_first") else None,
         "extra_cardio": w.get("extra_cardio"),
         "session2": planedit.session2_names(today),
@@ -650,12 +657,12 @@ def _complete(c):
     garmin_pick, same_ride = _same_rides(c.cardio_garmin_ids, rides)
     first, garmin_ids = _garmin_cardio(first, garmin_pick, today)
     first, ride_ids = _peloton_cardio(first, rides)
+    first["day_type"] = insights.day_type(first, today, selected_sports())
     if first.get("pt_first"):
         first["pt_app_done"] = bool(first.get("pt_app") and checks.get(PT_APP_TICK))
         if not checks.get(WALK_TICK) and not first.get("cardio_source"):
             # the walk has its own tick, so one left empty wasn't done: it mustn't count toward the next walk's length
             first.update(cardio="", cardio_type=None, cardio_planned_minutes=first.get("cardio_minutes"), cardio_minutes=None)
-    first["day_type"] = insights.day_type(first, today, selected_sports())
     mine = [r for r in c.tracker if _page_row(r).get("exercise") not in names2]
     kept = [r for r in c.tracker if _page_row(r).get("exercise") in names2]
     log_id = history.complete_workout(DB_PATH, c.rpe, c.pelvic_floor, c.kidney, c.notes, first,
@@ -1151,10 +1158,10 @@ def get_week(offset: int = 0):
         names = {"core": "core activation", "legs": "legs", "back": "back and posture", "hips": "hips and balance", "full": "full body"}
         replan = {"missed": [names[t] for t in rp["missed"]], "dropped": [names[t] for t in rp["dropped"]]}
     for day in days:
-        if day["status"] in ("today", "upcoming") and day["focus"] in ("strength", "cardio"):
+        if day["status"] in ("today", "upcoming") and (day["focus"] in ("strength", "cardio") or day.get("pt_first")):
             w = _generate(day["date"])
             day["strength"] = [n for n in w["strength"]] if day["focus"] == "strength" or day.get("pt_first") else []
-            day["cardio_text"] = f"{w['cardio_minutes']} min {w['cardio_type']}" if day["focus"] != "rest" else None
+            day["cardio_text"] = _cardio_words(w)
     season = library.load_settings().get("season_start") or ""
     weeks_left = None
     if season:
@@ -1598,14 +1605,19 @@ def ha_refresh():
                                               "unit_of_measurement": "days"})
 
 
+def _cardio_words(w):
+    kind = "easy walk" if w.get("pt_first") and w.get("cardio_type") == "recovery" else w.get("cardio_type")
+    return f"{w.get('cardio_minutes')} min {kind}"
+
+
 def _today_in_words(w, done):
     if done:
         return "Done"
+    if w.get("pt_first"):
+        return f"PT first: {_cardio_words(w)}, then your PT work"
     day = planner.day_plan(datetime.date.fromisoformat(history.local_today()), selected_sports())
     if w.get("cardio_type") == "recovery" or day["focus"] in ("rest", "recovery"):
         return "Rest day" if day["focus"] == "rest" else "Recovery day"
-    if w.get("pt_first"):
-        return f"PT first: {w.get('cardio_minutes')} min {w.get('cardio_type')}, then your PT work"
     if day["focus"] == "cardio":
         return f"Cardio: {w.get('cardio_minutes')} min {w.get('cardio_type')}"
     return f"Strength: {day.get('theme_label') or 'strength'}"

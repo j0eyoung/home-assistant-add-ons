@@ -666,12 +666,12 @@ def cooldown(kidney=0, pelvic_floor=0, minutes=8, focus="strength", day=None, eq
 
 
 def cooldown_note(kidney=0, pelvic_floor=0, focus="strength", cards_=None):
-    if safety.recovery_needed(kidney, pelvic_floor):
-        return "Symptoms were high last time, so this is rest and breathing only."
     names = [c["name"] for c in (cards_ or [])]
     tools = sum(1 for c in (cards_ or []) if c.get("category") == "recovery tool")
     extra = (" It ends with the vibration board, then the inversion table (lowest setting, shallow angle, short)." if tools > 1 else
              " The vibration board or inversion table is included today (low setting, short)." if tools else "")
+    if safety.recovery_needed(kidney, pelvic_floor):
+        return "Symptoms were high last time, so this is rest and breathing only." + (extra if tools > 1 else "")
     if focus == "cardio":
         moves = sum(1 for n in names if n.startswith("Baduanjin"))
         yoga = sum(1 for c in (cards_ or []) if c.get("category") not in ("qigong", "breath", "recovery tool"))

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.21.1 - PT Has No Days Off
+
+### 🐞 Fixes
+* **"PT first" now runs all seven days.** Version 0.21.0 left out rest and recovery days. Now they have your walk, your other PT program, your daily non-negotiables, your PT's exercises and the full cool-down too, because PT is part of recovery. On those days the walk is 15 easy minutes.
+* **High symptom scores make the day gentler without dropping PT.** The walk gets short and easy, the app's own exercises stay out, and a note reminds you to keep the PT work gentle and stop anything that makes it worse.
+* **Changes from the coach fit around PT.** If the coach adds a strength day, the lifts come after your PT's exercises.
+* **Settings tells you when a PT exercise is only set for some days,** so none goes missing on a weekend.
+
 ## 0.21.0 - PT First
 
 ### 🌟 Features
