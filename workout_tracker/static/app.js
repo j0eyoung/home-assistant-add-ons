@@ -549,16 +549,29 @@ function currentName() {
 const FINISH_STEP = "__finish";
 const focusOn = () => state.todayView !== "all";
 
-// Focus steps: every move, then the finish step
+// "PT first" days start with two steps of their own: the walk, then the other PT program (when one is set). Each is a tick,
+// saved with the daily routine's ticks under these names (api.py reads them when the workout is logged).
+const WALK_STEP = "pt-first:walk", PT_APP_STEP = "pt-first:app";
+const leadSteps = (p) => !p.pt_first ? [] : p.pt_first.app ? [WALK_STEP, PT_APP_STEP] : [WALK_STEP];
+const walkFromDevice = () => state.cardioGarmin.length + state.cardioPeloton.length > 0;   // ticked from the watch or Peloton
+const leadDone = (n) => Boolean(state.checks[n]) || (n === WALK_STEP && walkFromDevice());
+const strengthNo = (p) => leadSteps(p).length + 2;      // the exercises' section number on the page
+
+// Focus steps: every move, then the finish step. "PT first" days walk you through the whole day, so the daily routine is
+// a step of its own there instead of a box at the top.
+const DAILY_STEP = "__daily";
+const introSteps = (p) => [...leadSteps(p), ...(p.pt_first && p.warmup.length ? [DAILY_STEP] : [])];
+const introDone = (p, n) => n === DAILY_STEP ? p.warmup.every((e) => state.checks[e.name]) : leadDone(n);
+
 function focusSteps(p) {
-  return [...mainNames(p), FINISH_STEP];
+  return [...introSteps(p), ...mainNames(p), FINISH_STEP];
 }
 
 // The step on screen. It only moves when you tap Next, Previous or the strip, never under you mid-rest.
 function focusedStep(p) {
   const steps = focusSteps(p);
   if (!steps.includes(state.focusName)) {
-    const cur = currentName();
+    const cur = introSteps(p).find((n) => !introDone(p, n)) || currentName();
     state.focusName = cur && steps.includes(cur) ? cur : FINISH_STEP;
   }
   return state.focusName;
@@ -566,7 +579,9 @@ function focusedStep(p) {
 
 // The one exercise whose next set (or hold) is highlighted: the Highlighter Rule allows one "next" on screen
 function highlightName() {
-  if (focusOn() && state.plan && !state.plan.done?.["1"]) return focusedStep(state.plan);
+  const p = state.plan;
+  if (focusOn() && p && !p.done?.["1"]) return focusedStep(p);
+  if (p && leadSteps(p).some((n) => !leadDone(n))) return null;     // the walk or the other PT program comes first
   return currentName();
 }
 
@@ -580,7 +595,7 @@ function glance(p) {
   const box = (key, label, done) => `<button type="button" class="glance-box${done ? " full" : ""}" data-act="toggle" data-key="${key}"
     aria-expanded="${state.open.has(key)}">${done ? I.check : ""}${label}${state.open.has(key) ? I.up : I.down}</button>`;
   return `<div class="glance" data-card="glance">
-    ${daily ? box("o:daily", `Daily <b>${ticked}</b>&thinsp;/&thinsp;${daily}`, ticked === daily) : ""}
+    ${daily && !p.pt_first ? box("o:daily", `Daily <b>${ticked}</b>&thinsp;/&thinsp;${daily}`, ticked === daily) : ""}
     ${w ? box("o:water", `Water <b>${esc(w.total)}</b>&thinsp;/&thinsp;${esc(w.goal)} oz`, w.total >= w.goal) : ""}
     <button type="button" class="btn link small glance-all" data-act="today-view" data-v="all">Show the whole list</button>
   </div>`;
@@ -594,41 +609,68 @@ function updateGlance() {
 // One segment per move, drawn blue when its sets are all done, yellow for the move on screen
 function focusStrip(p, step) {
   const steps = focusSteps(p);
+  const lead = introSteps(p).length;
   return `<div class="focus-strip" role="group" aria-label="Today's moves">${steps.map((n, i) => {
     const fin = n === FINISH_STEP;
-    const cls = n === step ? " on" : !fin && setsDone(n) ? " done" : "";
-    const label = fin ? "Cardio and finish" : `Move ${i + 1}: ${n}${setsDone(n) ? ", done" : ""}`;
+    const done = !fin && (i < lead ? introDone(p, n) : setsDone(n));
+    const cls = n === step ? " on" : done ? " done" : "";
+    const label = fin ? finishLabel(p) : (i < lead ? leadName(p, n) : `Move ${i - lead + 1}: ${n}`) + (done ? ", done" : "");
     return `<button type="button" class="seg${cls}${fin ? " fin" : ""}" data-act="focus-go" data-v="${esc(n)}"
       aria-label="${esc(label)}" aria-current="${n === step ? "step" : "false"}"></button>`;
   }).join("")}</div>`;
+}
+
+const finishLabel = (p) => !p.pt_first ? "Cardio and finish" : p.cooldown?.cards?.length ? "Cool-down and finish" : "Finish";
+const WALK_NAMES = { walk: "Walk", bike: "Ride", row: "Row", run: "Run", swim: "Swim" };
+const leadName = (p, n) => n === DAILY_STEP ? "Daily non-negotiables" : n === WALK_STEP ? WALK_NAMES[p.cardio.type] || "Cardio" : p.pt_first.app;
+
+// One of the "PT first" steps: the walk with its minutes, or the other PT program, each with a tick
+function leadCard(p, n) {
+  const walk = n === WALK_STEP;
+  const on = leadDone(n);
+  const sub = !walk ? "Do it on your phone, then tick it here" : on && !state.checks[n] ? "Ticked below, from what you recorded" : "Tick it when you're back";
+  return `<div class="card">
+    <button type="button" class="check${on ? " on" : ""}" data-act="lead-check" data-name="${n}" aria-pressed="${on}">
+      <span class="box" aria-hidden="true"></span>
+      <span><span class="name">${esc(leadName(p, n))}</span><span class="sub" style="display:block">${esc(sub)}</span></span></button>
+    ${walk ? `<div style="height:10px"></div>${cardioBody(p)}` : ""}
+  </div>`;
 }
 
 function focusToday(p) {
   const steps = focusSteps(p);
   const step = focusedStep(p);
   const i = steps.indexOf(step);
-  const moves = steps.length - 1;
+  const lead = introSteps(p).length;
+  const moves = steps.length - 1 - lead;
+  const nextLabel = (n) => n === FINISH_STEP ? finishLabel(p) : steps.indexOf(n) < lead ? leadName(p, n) : i < lead ? "PT exercises" : "Next move";
   const prev = i > 0 ? `<button type="button" class="btn" data-act="focus-go" data-v="${esc(steps[i - 1])}">Previous</button>` : "";
   let body;
   if (step === FINISH_STEP) {
     const left = mainNames(p).filter((n) => !setsDone(n)).length;
-    body = `<div class="focus-pos">Cardio and finish${left ? ` <span class="muted">· ${plural(left, "move")} not finished</span>` : ""}</div>
+    body = `<div class="focus-pos">${finishLabel(p)}${left ? ` <span class="muted">· ${plural(left, "move")} not finished</span>` : ""}</div>
       <div class="focus-nav">${prev}</div>
-      ${restOfToday(p, 3)}`;
+      ${p.pt_first && !moves ? noPtToday() : ""}
+      ${restOfToday(p, strengthNo(p) + 1)}`;
+  } else if (i < lead) {
+    const daily = step === DAILY_STEP;
+    body = `<div class="focus-pos">${daily ? `Daily non-negotiables <span class="muted">· ${warmupCount(p)}</span>` : i ? "Next, your other PT program" : "First, your walk"}</div>
+      ${daily ? `<div class="sheet">${p.warmup.map((e) => warmupCard(e)).join("")}</div>` : leadCard(p, step)}
+      <div class="focus-nav">${prev}
+        <button type="button" class="btn${introDone(p, step) ? " primary" : ""}" data-act="focus-go" data-v="${esc(steps[i + 1])}">${esc(nextLabel(steps[i + 1]))}${I.next}</button></div>`;
   } else {
     const ex = exerciseFor(step);
-    const last = i === moves - 1;
     const doneHere = setsDone(step);
-    body = `<div class="focus-pos">Move ${i + 1} of ${moves}</div>
-      <div class="sheet focus-card">${strengthCard(ex, `2.${i + 1}`)}</div>
+    body = `<div class="focus-pos">${p.pt_first ? "PT exercise" : "Move"} ${i - lead + 1} of ${moves}</div>
+      <div class="sheet focus-card">${strengthCard(ex, `${strengthNo(p)}.${i - lead + 1}`)}</div>
       <div class="focus-nav">${prev}
-        <button type="button" class="btn${doneHere ? " primary" : ""}" data-act="focus-go" data-v="${esc(steps[i + 1])}">${last ? "Cardio and finish" : "Next move"}${I.next}</button></div>
-      ${(p.paused || []).length ? `<div class="sheet">${p.paused.map((x, j) => pausedRow(x, `2.${moves + j + 1}`)).join("")}</div>` : ""}
+        <button type="button" class="btn${doneHere ? " primary" : ""}" data-act="focus-go" data-v="${esc(steps[i + 1])}">${esc(nextLabel(steps[i + 1]))}${I.next}</button></div>
+      ${(p.paused || []).length ? `<div class="sheet">${p.paused.map((x, j) => pausedRow(x, `${strengthNo(p)}.${moves + j + 1}`)).join("")}</div>` : ""}
       <div class="row-actions"><button type="button" class="btn small" data-act="add-exercise">${I.plus}Add another exercise</button>
         <button type="button" class="btn small" data-act="pt-add-go">${I.plus}Add one from my PT</button></div>`;
   }
   return `${glance(p)}
-    ${state.open.has("o:daily") ? `<div class="sheet glance-open">${p.warmup.map((e) => warmupCard(e)).join("")}</div>` : ""}
+    ${state.open.has("o:daily") && !p.pt_first ? `<div class="sheet glance-open">${p.warmup.map((e) => warmupCard(e)).join("")}</div>` : ""}
     ${state.open.has("o:water") ? waterCard(p) : ""}
     ${focusStrip(p, step)}
     ${body}`;
@@ -661,39 +703,50 @@ function renderToday() {
     return;
   }
   const main = p.strength.filter((e) => !(p.session2 || []).includes(e.name));
+  const lead = leadSteps(p), sn = strengthNo(p);
   $view.innerHTML = `
     ${checkinCard(p)}
     <div class="row-actions" style="margin:0 0 6px"><button type="button" class="btn link small" data-act="today-view" data-v="focus">One move at a time</button></div>
     ${waterCard(p)}
     ${todayNotices(p)}
-    <h2 class="sec"><span class="n">1</span>Daily non-negotiables<span class="meta" id="meta-warmup">${warmupCount(p)}</span></h2>
+    ${lead.map((n, i) => `<h2 class="sec"><span class="n">${i + 1}</span>${esc(leadName(p, n))}</h2>${leadCard(p, n)}`).join("")}
+    <h2 class="sec"><span class="n">${sn - 1}</span>Daily non-negotiables<span class="meta" id="meta-warmup">${warmupCount(p)}</span></h2>
     <div class="sheet">${p.warmup.map((e) => warmupCard(e)).join("")}</div>
 
-    <h2 class="sec"><span class="n">2</span>Strength &amp; stability<span class="meta" id="meta-strength">${strengthCount(p)}</span></h2>
+    <h2 class="sec"><span class="n">${sn}</span>${p.pt_first ? "PT exercises" : "Strength &amp; stability"}<span class="meta" id="meta-strength">${strengthCount(p)}</span></h2>
+    ${p.pt_first && !main.length && !state.extras.length ? noPtToday() : ""}
     <div class="sheet">
-    ${main.map((e, i) => strengthCard(e, `2.${i + 1}`)).join("")}
-    ${state.extras.map((n, i) => strengthCard(exerciseFor(n), `2.${main.length + i + 1}`)).join("")}
-    ${(p.paused || []).map((x, i) => pausedRow(x, `2.${main.length + state.extras.length + i + 1}`)).join("")}
+    ${main.map((e, i) => strengthCard(e, `${sn}.${i + 1}`)).join("")}
+    ${state.extras.map((n, i) => strengthCard(exerciseFor(n), `${sn}.${main.length + i + 1}`)).join("")}
+    ${(p.paused || []).map((x, i) => pausedRow(x, `${sn}.${main.length + state.extras.length + i + 1}`)).join("")}
     </div>
     <div class="row-actions"><button type="button" class="btn small" data-act="add-exercise">${I.plus}Add another exercise</button>
       <button type="button" class="btn small" data-act="pt-add-go">${I.plus}Add one from my PT</button></div>
-    ${restOfToday(p, 3)}`;
+    ${restOfToday(p, sn + 1)}`;
 }
 
-// Cardio, the optional cool-down, Finish and the second session: the end of the list, and focus mode's last step
-function restOfToday(p, n) {
+const noPtToday = () => `<p class="small muted" style="margin:0 0 8px">None of your PT's exercises are set for today.</p>`;
+
+// The minutes, the why and anything your watch or Peloton recorded: the cardio section, or the first step on a "PT first" day
+function cardioBody(p) {
   const cardio = p.cardio;
   const cardioText = (cardio.text || "").replace(/^\d+ min:\s*/, "");
-  return `
-    <h2 class="sec"><span class="n">${n}</span>Cardio</h2>
-    <div class="card">
-      <div class="minutes">${esc(cardio.minutes ?? "")} <small>min</small></div>
+  return `<div class="minutes">${esc(cardio.minutes ?? "")} <small>min</small></div>
       ${cardio.minutes ? minutesRule(cardio.minutes, cardio.type !== "recovery") : ""}
       <p>${esc(cardioText)}</p>
       ${cardio.note ? `<div class="sub">Why this length: ${esc(cardio.note)}</div>` : ""}
       ${garminCardio(p)}
-      ${pelotonRides(p)}
-    </div>
+      ${pelotonRides(p)}`;
+}
+
+// Cardio, the optional cool-down, Finish and the second session: the end of the list, and focus mode's last step.
+// On a "PT first" day the walk was the first step, so it isn't here again.
+function restOfToday(p, n) {
+  if (p.pt_first) n -= 1;
+  const undone = leadSteps(p).filter((s) => !leadDone(s)).map((s) => leadName(p, s));
+  return `
+    ${p.pt_first ? "" : `<h2 class="sec"><span class="n">${n}</span>Cardio</h2>
+    <div class="card">${cardioBody(p)}</div>`}
 
     ${p.cooldown?.cards?.length ? `<h2 class="sec"><span class="n">${n + 1}</span>${esc(p.cooldown.title || "Cool-down")}<span class="meta">optional</span></h2>
     <p class="small muted" style="margin-top:0">${esc(p.cooldown.note)}</p>
@@ -708,6 +761,7 @@ function restOfToday(p, n) {
       <label class="sub" for="notes">Notes for the coach</label>
       <textarea id="notes" data-finish="notes" placeholder="How did it feel?">${esc(state.finish.notes)}</textarea>
       <div style="height:12px"></div>
+      ${undone.length ? `<p class="small muted" style="margin:0 0 8px">Not ticked, so it won't be logged: ${esc(undone.join(" and "))}.</p>` : ""}
       <button type="button" class="btn primary" data-act="complete" data-session="1">Complete workout</button>
     </div>
     ${secondSessionSection(p)}`;
@@ -747,6 +801,7 @@ function doneSummary(d) {
   const bits = [];
   if (d.exercises) bits.push(`${d.exercises} exercise${d.exercises === 1 ? "" : "s"}, ${d.sets} set${d.sets === 1 ? "" : "s"}`);
   if (d.minutes) bits.push(`${d.minutes} min cardio`);
+  if (d.pt_app) bits.push(d.pt_app);
   if (d.rpe) bits.push(`effort ${d.rpe}/10`);
   return bits.join(" · ");
 }
@@ -807,6 +862,7 @@ function rerenderCard(key) {
   if (!el) return render();
   // the highlight moves to another exercise, or focus mode's strip and Next button follow the sets: redraw the page
   if (key.startsWith("s:") && state.tab === "today" && (focusOn() || currentName() !== state.drawnCurrent)) return render();
+  if (key.startsWith("w:") && state.tab === "today" && focusOn() && state.plan?.pt_first) return render();   // its step's count and button
   const name = key.slice(2);
   const idx = el.querySelector(".idx")?.textContent || "";   // keep the row's number (2.3) as it was drawn
   el.outerHTML = key.startsWith("w:")
@@ -885,7 +941,9 @@ function queueComplete(payload) {
   const session = payload.session;
   const names = new Set(payload.tracker.filter((r) => r.done).map((r) => r.exercise));
   const summary = { pending: true, rpe: payload.rpe, exercises: names.size, sets: payload.tracker.filter((r) => r.done).length,
-    minutes: session === 1 ? state.plan.cardio?.minutes : state.plan.extra_cardio?.minutes };
+    minutes: session !== 1 ? state.plan.extra_cardio?.minutes
+      : state.plan.pt_first && !leadDone(WALK_STEP) ? null : state.plan.cardio?.minutes,
+    pt_app: session === 1 && state.checks[PT_APP_STEP] ? state.plan.pt_first?.app : null };
   store.set(OUTBOX, [...store.get(OUTBOX, []).filter((q) => !(q.date === payload.date && q.session === session)),
     { date: payload.date, session, payload, summary }]);
   store.remove(unsentKey(payload.date));
@@ -1228,6 +1286,7 @@ function workoutCard(w) {
       ${prList(w.workout?.prs)}
       ${w.workout?.strength?.length ? `<div class="small"><strong>Exercises:</strong> ${esc(w.workout.strength.join(", "))}</div>` : ""}
       ${w.workout?.cardio ? `<div class="small"><strong>Cardio:</strong> ${esc(w.workout.cardio)}</div>` : ""}
+      ${w.workout?.pt_app_done ? `<div class="small"><strong>Other PT program:</strong> ${esc(w.workout.pt_app)}</div>` : ""}
       ${sets ? `<table><thead><tr><th>Exercise</th><th>Set</th><th>lbs</th><th>Reps</th><th>Done</th></tr></thead><tbody>${sets}</tbody></table>` : ""}
       ${w.notes ? `<pre class="notes">${esc(w.notes)}</pre>` : ""}
     </div>` : ""}
@@ -1463,6 +1522,7 @@ async function renderReportPage() {
       <div><div class="stat">${t.averages.kidney ?? "–"}</div><div class="sub">average symptom 1</div></div>
       <div><div class="stat">${t.averages.pf ?? "–"}</div><div class="sub">average symptom 2</div></div>
       ${r.snow_days ? `<div><div class="stat">${r.snow_days}</div><div class="sub">snow days</div></div>` : ""}
+      ${r.pt_app_sessions ? `<div><div class="stat">${r.pt_app_sessions}</div><div class="sub">sessions of ${esc(r.pt_app)}</div></div>` : ""}
       ${r.second_sessions ? `<div><div class="stat">${r.second_sessions}</div><div class="sub">second sessions</div></div>` : ""}
       ${r.water.avg ? `<div><div class="stat">${r.water.avg}<small> oz</small></div><div class="sub">water a day (goal ${r.water.goal}, ${r.water.days_logged} days logged)</div></div>` : ""}
     </div>
@@ -1790,6 +1850,9 @@ async function renderWeek() {
       ${navs.map(([v, l]) => `<button type="button" class="btn small" data-act="week-nav" data-v="${v}" ${off === v ? "disabled" : ""}>${l}</button>`).join("")}
     </div>
     <p class="small muted" style="margin:0 0 8px">${esc(range)} · <strong>${esc(w.phase)}</strong>${w.block_week ? ` · week ${w.block_week.n} of your 4-week plan` : ""}</p>
+    ${w.pt_focus ? `<div class="card season"><strong>PT first until ${esc(formatDate(w.pt_focus.until))}</strong>
+      <div class="sub">A walk, then ${w.pt_focus.app ? `${esc(w.pt_focus.app)}, then ` : ""}your PT's exercises. Your usual ${w.block ? "4-week " : ""}plan comes back after that.</div>
+      <div class="row-actions"><button type="button" class="btn link small" data-act="goto-sec" data-v="settings" data-sec="PT first">Change or end it</button></div></div>` : ""}
     ${w.block ? `<div class="card"><strong>Your 4-week plan</strong>${w.block.goal ? `<div class="sub">${esc(w.block.goal)}</div>` : ""}
       ${blockWeeks(w.block, true)}
       <div class="small muted" style="margin-top:6px">Each day still follows your morning check-in. Tap a week to see its days.</div>
@@ -2112,6 +2175,24 @@ function ptSection(list) {
     </div>`;
 }
 
+// A few weeks where PT leads: the walk, another PT program on the phone, then the exercises above
+function ptFocusCard(s) {
+  const f = s.pt_focus;
+  if (!f) return "";
+  return `<h2>PT first</h2>
+    <div class="card">
+      <label class="toggle"><input type="checkbox" id="pf-on" ${f.enabled ? "checked" : ""}> Put PT first for a while</label>
+      <p class="small muted" style="margin:2px 0 8px">Each training day is your walk, your other PT program, your daily routine and your PT's exercises, then a cool-down
+        with your vibration board and inversion table. The app's own lifts sit out until after the last day. Rest and recovery days don't change.</p>
+      ${s.pt_exercises?.length ? "" : `<p class="small" style="margin:0 0 8px">You haven't added any PT exercises yet. Add them above, or these days will be only your walk and your daily routine.</p>`}
+      <label class="sub" for="pf-until">Last day</label>
+      <input type="date" id="pf-until" class="code-input" style="width:100%" min="${esc(f.min)}" max="${esc(f.max)}" value="${esc(f.until)}">
+      <label class="sub" for="pf-app" style="display:block;margin-top:8px">Another PT program on your phone (optional)</label>
+      <input id="pf-app" class="code-input" style="width:100%" maxlength="40" value="${esc(f.app)}" placeholder="Its name, to get a tick box for it">
+      <div class="row-actions"><button type="button" class="btn small" data-act="pt-focus-save">Save</button></div>
+    </div>`;
+}
+
 function bioSettingsCard(s) {
   const b = s.biofeedback || {};
   return `<h2>Physio session readings</h2>
@@ -2217,6 +2298,7 @@ async function renderSettingsPage() {
   const sports = new Set(s.sports);
   $view.innerHTML = `
     ${ptSection(s.pt_exercises || [])}
+    ${ptFocusCard(s)}
     ${bioSettingsCard(s)}
     ${waterSettingsCard(s)}
     ${bodySensorsCard()}
@@ -2606,6 +2688,12 @@ const actions = {
     rerenderCard(`w:${name}`);
     scheduleSave();
   },
+  "lead-check"(el) {        // the walk or the other PT program on a "PT first" day
+    const name = el.dataset.name;
+    state.checks[name] = !state.checks[name];
+    render();
+    scheduleSave();
+  },
   "warmup-timer"(el) {
     const name = el.dataset.name;
     const ex = state.plan.warmup.find((e) => e.name === name);
@@ -2751,6 +2839,23 @@ const actions = {
       if (card) card.outerHTML = waterCard(state.plan);
       updateGlance();
     } catch { toast("Couldn't undo"); }
+  },
+  async "pt-focus-save"() {
+    const on = document.getElementById("pf-on").checked;
+    try {
+      state.settings = await api("api/settings", { method: "PUT", body: JSON.stringify({ pt_focus: {
+        enabled: on, until: document.getElementById("pf-until").value, app: document.getElementById("pf-app").value } }) });
+      state.week = null;
+      state.focusName = null;
+      if (saveTimer) await saveDraft();
+      refreshPlan().catch(() => {});
+      toast(on ? `PT first until ${formatDate(state.settings.pt_focus.until)}` : "Back to your usual plan");
+      renderSettings();
+    } catch (err) {
+      let why = "Couldn't save";
+      try { if (err.status === 400) why = JSON.parse(err.message).detail; } catch { /* keep the plain message */ }
+      toast(why);
+    }
   },
   async "water-save"() {
     try {
@@ -3328,14 +3433,14 @@ const actions = {
     state.cardioGarmin = state.cardioGarmin.includes(id) ? state.cardioGarmin.filter((x) => x !== id) : [...state.cardioGarmin, id];
     store.set(`garmin-cardio-${state.plan.date}`, state.cardioGarmin);
     const box = $view.querySelector(".garmin-acts");
-    if (box) box.outerHTML = garminCardio(state.plan); else render();
+    if (box && !state.plan.pt_first) box.outerHTML = garminCardio(state.plan); else render();
   },
   "peloton-cardio"(el) {
     const id = el.dataset.v;
     state.cardioPeloton = state.cardioPeloton.includes(id) ? state.cardioPeloton.filter((x) => x !== id) : [...state.cardioPeloton, id];
     store.set(`peloton-cardio-${state.plan.date}`, state.cardioPeloton);
     const box = $view.querySelector(".peloton-rides");
-    if (box) box.outerHTML = pelotonRides(state.plan); else render();
+    if (box && !state.plan.pt_first) box.outerHTML = pelotonRides(state.plan); else render();
   },
   async "peloton-ignore"(el) {
     if (!confirm("Hide this ride? It won't be offered as today's cardio.")) return;
@@ -3624,7 +3729,7 @@ function renderMore() {
       ["Questions for my PT", "Symptoms", "Daily routine", "Strength and holds"]],
     ["library", I.library, "Library", "Every exercise, with pictures and how-to.", []],
     ["settings", I.settings, "Settings", "Set the app up the way you train.",
-      ["From your PT", "Equipment", "Water", "Scale and blood pressure", "Sports", "Paused exercises", "Home Assistant", "Garmin", "AI Coach", "Install as an app"]],
+      ["From your PT", "PT first", "Equipment", "Water", "Scale and blood pressure", "Sports", "Paused exercises", "Home Assistant", "Garmin", "AI Coach", "Install as an app"]],
   ];
   $view.innerHTML = `<div class="more-list">${items.map(([tab, icon, name, sub, secs]) => `<div class="more-item">
       <span class="more-icon" aria-hidden="true">${icon}</span>

@@ -11,6 +11,7 @@ bothered you recently. The Easy week of the 4-week cycle backs off.
 
 Core moves work differently (suggest_core): the reps or seconds stay inside the dose, and a harder step is offered once
 the dose is solid. It only starts when the user taps it."""
+import datetime
 import re
 
 import library
@@ -27,6 +28,29 @@ DEFAULT_RANGE = (8, 12)
 BIG_JUMP = 0.15            # a jump of more than 15% restarts a couple of reps lower
 _RANGE = re.compile(r"(\d+)\s*[x×]\s*(\d+)(?:\s*-\s*(\d+))?", re.I)
 _SECS_RANGE = re.compile(r"(\d+)(?:\s*-\s*(\d+))?\s*(?:s|sec|secs|seconds)\b", re.I)
+
+
+PT_BREAK_DAYS = 21      # a lift that sat out this long while PT came first starts lighter again
+
+
+def after_pt_focus(progress, date, sets, focus, today, equipment=None, weights=None):
+    """The first time a lift or hold comes back after a "PT first" stretch: a step lighter, or just the same as last time,
+    instead of carrying on adding. Returns the suggestion unchanged when there was no such break."""
+    f = focus or {}
+    start, until = f.get("start") or "", f.get("until") or ""
+    gone = (today - datetime.date.fromisoformat(date)).days if date else 0
+    if not progress or gone < PT_BREAK_DAYS or not (start <= until and date <= until < today.isoformat()):
+        return progress
+    when = f"First time in {round(gone / 7)} weeks"
+    typical = _median([s["reps"] for s in sets if s.get("reps")])
+    if progress.get("secs"):
+        return {**progress, "reps": typical, "secs": typical, "note": f"{when}: hold {typical} s, no longer than last time."}
+    weight = max((s["weight"] or 0) for s in sets if s.get("reps"))
+    down = lighter_weight(equipment, weight, weights) if weight else None
+    if down:
+        return {**progress, "weight": down, "reps": typical,
+                "note": f"{when}: start at {_fmt(down)} lb, a step lighter than before."}
+    return {**progress, "weight": weight or None, "reps": typical, "note": f"{when}: same as last time, and stop early if it feels like a lot."}
 
 
 def suggest_hold(date, sets, phase, rpe, kidney, pf, bothered=False, **_):

@@ -481,3 +481,182 @@ def test_an_old_bad_score_does_not_keep_the_streak_forever(day):
     assert api.streak() == 3
     day("2026-11-12")
     assert api.streak() == 0
+
+
+# --- PT first: a few weeks where the PT work leads -------------------------------------------------------------------
+
+PT_SETS = [{"name": "Made-up hip lift", "dose": "2 x 10", "cues": [], "days": [0, 1, 2, 3, 4], "section": "strength", "sets": 2}]
+
+
+def pt_first(client, until="2026-12-01", app="Another app", **more):
+    r = client.put("/api/settings", json={"pt_focus": {"enabled": True, "until": until, "app": app}, **more})
+    assert r.status_code == 200, r.text
+    fresh()
+    return r.json()["pt_focus"]
+
+
+def finish(client, **ticks):
+    checks = {{"walk": api.WALK_TICK, "app": api.PT_APP_TICK}[k]: v for k, v in ticks.items()}
+    r = client.post("/api/complete", json={"rpe": 4, "pelvic_floor": 1, "kidney": 1, "checks": checks})
+    assert r.status_code == 200, r.text
+    return history.get_history(history_db(), 1)[0]["workout"]
+
+
+def test_pt_first_is_a_walk_then_the_other_program_then_the_pts_exercises(day, client):
+    checkin(1, 1)
+    before = client.get("/api/plan").json()
+    assert before["pt_first"] is None and len(before["strength"]) > 3
+    pt_first(client, pt_exercises=PT_SETS)
+    plan = client.get("/api/plan").json()
+    assert plan["pt_first"] == {"until": "2026-12-01", "app": "Another app"}
+    assert [e["name"] for e in plan["strength"]] == ["Made-up hip lift"]
+    assert plan["cardio"]["type"] == "walk" and plan["cardio"]["minutes"] == 20
+    assert [e["name"] for e in plan["warmup"]][:4] == engine.DAILY_WARMUP
+    assert plan["day"]["label"] == "PT first"
+
+
+def test_pt_first_days_end_with_the_vibration_board_and_then_the_inversion_table(day, client):
+    gear = ["vibration plate", "inversion table"]
+    before = [e["name"] for e in client.get("/api/plan").json()["warmup"]]
+    pt_first(client, equipment=gear)
+    for i in range(6):
+        d = day(MONDAY + datetime.timedelta(days=i))
+        checkin(1, 1)
+        plan = client.get("/api/plan").json()
+        names = [c["name"] for c in plan["cooldown"]["cards"]]
+        assert names[-2:] == ["Vibration board leg release", "Inversion table decompression"] and len(names) > 4, d
+        assert "ends with the vibration board, then the inversion table" in plan["cooldown"]["note"]
+        assert plan["cooldown"]["title"] == "Cool-down"
+        assert [e["name"] for e in plan["warmup"]] == before      # the daily non-negotiables are those of a strength day
+    client.put("/api/settings", json={"equipment": ["vibration plate"]})
+    names = [c["name"] for c in client.get("/api/plan").json()["cooldown"]["cards"]]
+    assert names[-1] == "Vibration board leg release" and "Inversion table decompression" not in names
+    client.put("/api/settings", json={"equipment": []})
+    assert not [c for c in client.get("/api/plan").json()["cooldown"]["cards"] if c["category"] == "recovery tool"]
+
+
+def test_every_training_day_is_pt_first_and_the_rest_day_stays(day, client):
+    pt_first(client, pt_exercises=PT_SETS)
+    week = client.get("/api/week").json()
+    assert [d["label"] for d in week["days"]] == ["PT first"] * 6 + ["Rest"]
+    assert week["days"][1]["strength"] == ["Made-up hip lift"] and week["days"][1]["cardio_text"] == "20 min walk"
+    assert week["days"][5]["strength"] == []          # a Saturday without PT exercises: the walk and the other program
+    assert week["pt_focus"]["until"] == "2026-12-01"
+    assert "cool-down" in week["days"][1]["mind"]
+
+
+def test_unlocked_machines_do_not_replace_the_walk(day, client, monkeypatch):
+    pt_first(client)
+    st = {k: {"ok": True, "minutes": 15, "name": k, "why": ""} for k in ("bike", "row")}
+    monkeypatch.setitem(planner._ctx, "machines", lambda: st)
+    for i in range(6):
+        assert planner.day_plan(MONDAY + datetime.timedelta(days=i), SNOW)["cardio_type"] == "walk"
+
+
+def test_the_usual_plan_comes_back_after_the_last_day(day, client):
+    usual = planner.day_plan(datetime.date(2026, 11, 13), SNOW)
+    pt_first(client, until="2026-11-12")
+    assert planner.day_plan(datetime.date(2026, 11, 12), SNOW).get("pt_first")
+    day("2026-11-13")
+    assert planner.day_plan(datetime.date(2026, 11, 13), SNOW) == usual
+    assert client.get("/api/settings").json()["pt_focus"]["enabled"] is False
+
+
+def test_days_done_as_pt_first_are_not_moved_up_as_skipped_lifts(day, client):
+    pt_first(client, until="2026-11-04")
+    day("2026-11-05")
+    assert planner.replan_map(SNOW) == {}
+
+
+@pytest.mark.parametrize("one, two", [(6, 1), (1, 8)])
+def test_a_recovery_day_still_wins_over_pt_first(day, client, one, two):
+    pt_first(client)
+    checkin(one, two)
+    plan = client.get("/api/plan").json()
+    assert plan["pt_first"] is None and plan["cardio"]["type"] == "recovery"
+
+
+def test_a_day_changed_with_the_coach_keeps_its_change(day, client):
+    pt_first(client)
+    planner.save_changes([{"date": "2026-11-03", "focus": "rest"}, {"date": "2026-11-05", "focus": "strength"}])
+    assert planner.day_plan(datetime.date(2026, 11, 3), SNOW)["focus"] == "rest"
+    assert planner.day_plan(datetime.date(2026, 11, 5), SNOW)["focus"] == "strength"
+
+
+def test_pt_first_wins_over_a_four_week_plan(day, client):
+    planner.save_block({"start": "2026-11-02", "goal": "", "created": "2026-11-02",
+                        "weeks": [{"phase": "Base", "focus": "", "start": str(MONDAY + datetime.timedelta(days=7 * i))} for i in range(4)],
+                        "days": {"2026-11-03": {"focus": "strength", "theme": "legs"}, "2026-11-04": {"focus": "rest"}}})
+    pt_first(client)
+    assert planner.day_plan(datetime.date(2026, 11, 3), SNOW).get("pt_first")
+    assert planner.day_plan(datetime.date(2026, 11, 4), SNOW)["focus"] == "rest"
+
+
+def test_what_was_ticked_is_what_gets_logged(day, client):
+    pt_first(client, pt_exercises=PT_SETS)
+    w = finish(client, walk=True, app=True)
+    assert (w["cardio_type"], w["cardio_minutes"], w["pt_app"], w["pt_app_done"]) == ("walk", 20, "Another app", True)
+    assert w["day_type"] == "PT first"
+    done = client.get("/api/plan").json()["done"]["1"]
+    assert (done["minutes"], done["pt_app"]) == (20, "Another app")
+    report = api.insights.pt_report(history_db(), 30, MONDAY, SNOW, [], api.is_hold)
+    assert (report["pt_app_sessions"], report["pt_app"]) == (1, "Another app")
+
+
+def test_a_walk_left_unticked_is_not_logged(day, client):
+    pt_first(client)
+    w = finish(client, app=False)
+    assert w["cardio_minutes"] is None and w["cardio_type"] is None and w["pt_app_done"] is False
+    assert w["day_type"] == "PT first"
+    assert history.last_cardio(history_db(), "walk", str(MONDAY), 28) is None
+    assert client.get("/api/plan").json()["done"]["1"]["pt_app"] is None
+
+
+def test_the_usual_day_logs_its_cardio_without_a_tick(day, client):
+    assert finish(client)["cardio_minutes"] == 20
+
+
+def test_pt_first_without_another_program(day, client):
+    pt_first(client, app="  ")
+    assert client.get("/api/plan").json()["pt_first"]["app"] == ""
+    assert finish(client, walk=True, app=True)["pt_app_done"] is False
+
+
+@pytest.mark.parametrize("until", ["", "2026-11-01", "2027-03-01", "soon", None])
+def test_the_last_day_has_to_make_sense(day, client, until):
+    r = client.put("/api/settings", json={"pt_focus": {"enabled": True, "until": until}})
+    assert r.status_code == 400 and planner.pt_focus(MONDAY) is None
+
+
+def test_turning_it_off_goes_back_right_away_and_keeps_the_name(day, client):
+    pt_first(client)
+    day("2026-11-10")
+    saved = pt_first(client, until="2026-11-20")
+    assert library.load_settings()["pt_focus"]["start"] == "2026-11-02" and saved["until"] == "2026-11-20"
+    r = client.put("/api/settings", json={"pt_focus": {"enabled": False}}).json()["pt_focus"]
+    assert (r["enabled"], r["app"], r["until"]) == (False, "Another app", "2026-12-10")
+    assert client.get("/api/plan").json()["pt_first"] is None
+
+
+def test_lifts_start_lighter_after_weeks_of_pt_first(day):
+    focus = {"start": "2026-11-02", "until": "2026-12-01"}
+    lift = [{"weight": 50, "reps": 12}, {"weight": 50, "reps": 12}]
+    args = dict(equipment="barbell", weights=progression.owned_weights())
+    up = progression.suggest("2026-10-30", lift, "Build", 5, 1, 1, dose="3 x 8-12", **args)
+    assert up["weight"] > 50
+    back = progression.after_pt_focus(up, "2026-10-30", lift, focus, datetime.date(2026, 12, 3), **args)
+    assert back["weight"] < 50 and back["reps"] == 12 and "First time in 5 weeks" in back["note"]
+    hold = progression.suggest_hold("2026-10-30", [{"weight": None, "reps": 45}], "Build", 5, 1, 1)
+    held = progression.after_pt_focus(hold, "2026-10-30", [{"weight": None, "reps": 45}], focus, datetime.date(2026, 12, 3))
+    assert hold["secs"] == 50 and held["secs"] == 45
+    # not during it, not once it has been done again, not after a few days of PT first, and not without one
+    for date, f, today in (("2026-10-30", focus, "2026-11-28"), ("2026-12-03", focus, "2026-12-30"),
+                           ("2026-10-30", {"start": "2026-11-02", "until": "2026-11-06"}, "2026-11-09"), ("2026-10-30", None, "2026-12-03")):
+        assert progression.after_pt_focus(up, date, lift, f, datetime.date.fromisoformat(today), **args) == up
+
+
+def test_the_coach_is_told_that_pt_comes_first(day, client):
+    assert "PT FIRST" not in api.planedit.week_context(MONDAY, SNOW)
+    pt_first(client)
+    text = api.planedit.week_context(MONDAY, SNOW)
+    assert "PT FIRST until 2026-12-01" in text and "(Another app)" in text and "Mon 2026-11-02: PT first" in text
