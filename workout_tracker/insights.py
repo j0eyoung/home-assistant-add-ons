@@ -61,6 +61,8 @@ def day_type(workout, date_iso, goals):
         return workout["day_type"]
     if workout.get("cardio_type") == "recovery":
         return "Recovery"
+    if workout.get("pt_first"):
+        return "PT first"
     try:
         day = planner.day_plan(datetime.date.fromisoformat(date_iso), goals)
     except Exception:
@@ -198,6 +200,7 @@ def pt_report(db_path, days, today, goals, warmup_names, is_hold):
     logs = [w for w in history.get_history(db_path, 400) if w["date"] >= s_iso]
     main = [w for w in logs if (w.get("workout") or {}).get("session") != 2]
     done_dates = {w["date"] for w in main}
+    other_pt = [w["workout"] for w in main if (w.get("workout") or {}).get("pt_app_done")]
     planned = 0
     for i in range(days):
         d = since + datetime.timedelta(days=i)
@@ -221,6 +224,8 @@ def pt_report(db_path, days, today, goals, warmup_names, is_hold):
     notes = [{"date": w["date"], "text": w["notes"].strip()} for w in logs if (w.get("notes") or "").strip()][:10]
     return {
         "days": days, "from": s_iso, "to": today.isoformat(),
+        # the other PT program ticked on "PT first" days (named as it was the last time)
+        "pt_app_sessions": len(other_pt), "pt_app": other_pt[0].get("pt_app") if other_pt else None,
         "workouts": len(done_dates), "planned": planned, "second_sessions": len(logs) - len(main),
         "snow_days": sum(1 for w in main if (w.get("workout") or {}).get("type") == "snow"),
         "checkins": checkins, "routine": routine, "routine_days": routine_days,

@@ -612,10 +612,11 @@ def tool_cards(equipment, kind):
     return out
 
 
-def cooldown(kidney=0, pelvic_floor=0, minutes=8, focus="strength", day=None, equipment=None):
+def cooldown(kidney=0, pelvic_floor=0, minutes=8, focus="strength", day=None, equipment=None, all_tools=False):
     """A short wind-down that follows the day and changes every day (seeded by the date, so it is stable all day):
     yoga after strength, qigong or a yoga flow plus breathing after cardio, restorative yoga and breathing on
-    recovery and rest days. Rest and breathing only when symptoms are high."""
+    recovery and rest days. Rest and breathing only when symptoms are high. `all_tools` ends it with every piece of
+    recovery equipment you have (the vibration board, then the inversion table), not just one on some days."""
     c = cards()
     rng = random.Random(str(day or datetime.date.today()))
     high = safety.recovery_needed(kidney, pelvic_floor)
@@ -629,6 +630,8 @@ def cooldown(kidney=0, pelvic_floor=0, minutes=8, focus="strength", day=None, eq
 
     def with_tool(cards_, prefer=None):
         # one piece of recovery equipment at the end: always on tight or recovery days, otherwise every other day
+        if all_tools:
+            return cards_ + tools
         if tools and (high or focus in ("recovery", "rest") or rng.random() < 0.5):
             pick = [t for t in tools if prefer and prefer in t["name"].lower()] or tools
             return cards_ + [dict(rng.choice(pick))]
@@ -666,8 +669,9 @@ def cooldown_note(kidney=0, pelvic_floor=0, focus="strength", cards_=None):
     if safety.recovery_needed(kidney, pelvic_floor):
         return "Symptoms were high last time, so this is rest and breathing only."
     names = [c["name"] for c in (cards_ or [])]
-    extra = " The vibration board or inversion table is included today (low setting, short)." if any(
-        c.get("category") == "recovery tool" for c in (cards_ or [])) else ""
+    tools = sum(1 for c in (cards_ or []) if c.get("category") == "recovery tool")
+    extra = (" It ends with the vibration board, then the inversion table (lowest setting, shallow angle, short)." if tools > 1 else
+             " The vibration board or inversion table is included today (low setting, short)." if tools else "")
     if focus == "cardio":
         moves = sum(1 for n in names if n.startswith("Baduanjin"))
         yoga = sum(1 for c in (cards_ or []) if c.get("category") not in ("qigong", "breath", "recovery tool"))

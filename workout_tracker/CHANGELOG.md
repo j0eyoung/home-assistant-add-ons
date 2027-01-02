@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.21.0 - PT First
+
+### 🌟 Features
+* **Put PT first for a while.** When your physio work is the priority, turn on "PT first" in Settings and pick the last day. Each training day then runs in this order: your walk, another PT program on your phone (if you name one), your daily non-negotiables, your PT's exercises, and a cool-down. The app's own lifts and extra core moves sit out, and your usual plan comes back by itself after the last day.
+* **The walk and the other program each get a tick.** What you tick is what's logged, in History and in the PT report. A walk you leave unticked isn't counted toward the next one's length. Cardio your watch recorded counts too.
+* **These days end with the vibration board and the inversion table,** if you have them: lowest setting, shallow angle, short.
+* **"One move at a time" walks you through the whole day,** with the daily non-negotiables as a step of their own.
+
+### 🔧 Improvements
+* **Lifts start a step lighter after PT first.** A lift that sat out for three weeks or more comes back one weight down, and holds come back at the same time as before, not longer.
+* **Nothing overrides how you feel.** High symptom scores still make a recovery day, your rest day stays, and a day you changed with the coach keeps that change. The coach knows PT comes first and won't suggest lifts unless you ask.
+
 ## 0.20.2 - PT Doses Read the Way They're Written
 
 ### 🐞 Fixes
