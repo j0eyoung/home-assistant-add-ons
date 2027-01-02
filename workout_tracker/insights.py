@@ -205,7 +205,8 @@ def pt_report(db_path, days, today, goals, warmup_names, is_hold):
     for i in range(days):
         d = since + datetime.timedelta(days=i)
         try:
-            if planner.day_plan(d, goals)["focus"] in ("strength", "cardio"):
+            day = planner.day_plan(d, goals)
+            if day["focus"] in ("strength", "cardio") or day.get("pt_first"):
                 planned += 1
         except Exception:
             pass

@@ -177,8 +177,9 @@ def overrides():
 
 # --- PT first: a few weeks where the PT work leads ------------------------------------------------------------
 # settings "pt_focus": {"start": date, "until": date (the last day), "app": another PT program's name, or ""}
-# Strength and cardio days become a walk, then that other program, then the PT's own exercises. Rest and recovery days
-# stay, a day changed with the coach keeps that change, and the usual plan comes back after the last day.
+# PT has no days off: every day is a walk, then that other program, then the PT's own exercises. Rest and recovery days
+# keep the walk short and easy, a day the coach changed keeps its lifts or cardio around the PT work, and the usual plan
+# comes back after the last day.
 
 PT_FOCUS_MAX_DAYS = 92
 
@@ -326,9 +327,14 @@ def _day_plan_base(date, goals):
         elif day["focus"] == "cardio" and not day["cardio_type"]:
             base = _base(date, goals)
             day["cardio_type"] = base["cardio_type"] or _cardio_type("a", goals)
-    if not ov and day["focus"] in ("strength", "cardio") and pt_focus(date):
-        day.update(focus="cardio", cardio_type="walk", cardio_minutes=None, pt_first=True)
-    day["theme"] = None if day.get("pt_first") else theme_for(date, day["focus"], goals, preferred=(planned or {}).get("theme"))
+    if pt_focus(date):
+        day["pt_first"] = True
+        if not ov and day["focus"] in ("strength", "cardio"):
+            day.update(focus="cardio", cardio_type="walk", cardio_minutes=None)
+        elif day["focus"] == "strength":
+            day["cardio_type"] = "walk"
+    lifts = day["focus"] == "strength" or not day.get("pt_first")
+    day["theme"] = theme_for(date, day["focus"], goals, preferred=(planned or {}).get("theme")) if lifts else None
     day["theme_label"] = THEME_LABELS.get(day["theme"]) if day["theme"] else None
     day["phase"] = phase(date)
     snow = {"skiing", "snowboarding"} & set(goals)
@@ -339,13 +345,14 @@ def _day_plan_base(date, goals):
         day["theme"], day["theme_label"] = "mobility", THEME_LABELS["mobility"]
     if season and season["phase"] == "Opening day" and not day.get("changed"):
         day.update(focus="rest", cardio_type=None, cardio_minutes=None, theme=None, theme_label=None)
-        day.pop("pt_first", None)
     return day
 
 
 def label(day):
     """What kind of day it is, in a word or two."""
-    return "PT first" if day.get("pt_first") else LABELS[day["focus"]]
+    if day.get("pt_first"):
+        return {"rest": "PT first, easy day", "recovery": "PT first, easy day", "strength": "PT first, then strength"}.get(day["focus"], "PT first")
+    return LABELS[day["focus"]]
 
 
 def mind_suggestion(focus):
@@ -367,7 +374,7 @@ def week(start, today, goals, done_dates):
         elif d == today:
             status = "today"
         elif d < today:
-            status = "missed" if plan["focus"] not in ("rest",) else "past"
+            status = "missed" if plan["focus"] != "rest" or plan.get("pt_first") else "past"
         else:
             status = "upcoming"
         days.append({"date": d.isoformat(), "weekday": DAY_NAMES[d.weekday()], "label": label(plan),

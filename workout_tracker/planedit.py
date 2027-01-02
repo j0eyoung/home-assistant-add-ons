@@ -429,13 +429,13 @@ def week_context(today, goals):
             p = planner.day_plan(d, goals)
             cardio = f" {p['cardio_minutes']} min {p['cardio_type']}" if p["cardio_type"] else ""
             group = f" [{p['theme_label']}]" if p.get("theme_label") and p["focus"] == "strength" else ""
-            lines.append(f"{d:%a %Y-%m-%d}: " + ("PT first (walk, then PT work, no lifts)" if p.get("pt_first")
+            lines.append(f"{d:%a %Y-%m-%d}: " + (planner.label(p) + group if p.get("pt_first")
                                                  else f"{p['focus']}{group}{cardio}"))
     f = planner.pt_focus(today)
     if f:
         other = f", then their other PT program ({f['app']})" if f.get("app") else ""
-        lines.append(f"PT FIRST until {f['until']}: the user chose to put PT first. Each training day is a walk{other}, then "
-                     "their PT's exercises. Don't suggest lifts or extra core work before that date unless they ask for it.")
+        lines.append(f"PT FIRST until {f['until']}: the user chose to put PT first. PT has no days off: every day, rest and "
+                     f"recovery days included, is a walk{other}, then their PT's exercises. Don't suggest lifts or extra core work before that date unless they ask for it.")
     return "\n".join(lines)
 
 
